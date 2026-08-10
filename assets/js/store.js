@@ -40,6 +40,12 @@
     return out;
   }
 
+  function coord(value, limit) {
+    var number = typeof value === 'number' ? value : parseFloat(value);
+    if (isNaN(number) || number < -limit || number > limit) return null;
+    return Math.round(number * 10000) / 10000;
+  }
+
   /* Accepts both the hand-written JSON shape and our own exports. */
   function normalizePostcard(raw, origin) {
     if (!raw || typeof raw !== 'object') return null;
@@ -48,7 +54,12 @@
     var back = typeof raw.back === 'string' ? { src: raw.back } : (raw.back || {});
     if (!str(front.src)) return null;
 
+    var lat = coord(raw.lat, 90);
+    var lon = coord(raw.lon, 180);
+
     return {
+      lat: lat !== null && lon !== null ? lat : null,
+      lon: lat !== null && lon !== null ? lon : null,
       id: str(raw.id) || uid(),
       title: str(raw.title) || 'Untitled postcard',
       place: str(raw.place),
@@ -133,6 +144,61 @@
       });
   }
 
+  /* ── Placing a postcard on the map ─────────────────────────────────── */
+
+  /**
+   * Look up a place name's coordinates using OpenStreetMap's public Nominatim
+   * service. This is the one thing in the gallery that talks to an outside
+   * server, it only ever happens when someone presses the button, and it only
+   * sends the place text they typed. The answer is stored on the card, so the
+   * map itself never needs the network.
+   */
+  function geocode(place) {
+    var query = str(place);
+    if (!query) return Promise.reject(new Error('Type a place first.'));
+    if (!global.fetch) return Promise.reject(new Error('This browser cannot look places up.'));
+
+    var url = 'https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' +
+              encodeURIComponent(query);
+
+    // Without this the button can spin forever behind a firewall.
+    var options = { headers: { 'Accept': 'application/json' } };
+    var timer = null;
+    if (global.AbortController) {
+      var controller = new global.AbortController();
+      options.signal = controller.signal;
+      timer = global.setTimeout(function () { controller.abort(); }, 12000);
+    }
+
+    return global.fetch(url, options)
+      .then(function (res) {
+        if (!res.ok) throw new Error('The lookup service answered ' + res.status + '.');
+        return res.json();
+      })
+      .then(function (results) {
+        if (!results || !results.length) throw new Error('No place found by that name.');
+
+        var hit = results[0];
+        var lat = coord(hit.lat, 90);
+        var lon = coord(hit.lon, 180);
+        if (lat === null || lon === null) throw new Error('That answer could not be read.');
+
+        return { lat: lat, lon: lon, label: str(hit.display_name) || query };
+      })
+      .catch(function (err) {
+        // Offline, blocked, timed out, rate-limited — all one thing to the
+        // person waiting: it didn't work, here is what to do instead.
+        var message = err && err.message;
+        var opaque = !message || /Failed to fetch|aborted|NetworkError|signal/i.test(message) ||
+                     (err && err.name === 'AbortError');
+        throw new Error(opaque
+          ? 'Could not reach the lookup service. You can type the coordinates instead.'
+          : message);
+      })
+      .then(function (hit) { if (timer) global.clearTimeout(timer); return hit; },
+            function (err) { if (timer) global.clearTimeout(timer); throw err; });
+  }
+
   /* ── Image intake ──────────────────────────────────────────────────── */
 
   function readFileAsDataURL(file) {
@@ -196,6 +262,7 @@
 
     loadCollection: loadCollection,
     prepareImage: prepareImage,
+    geocode: geocode,
     normalize: normalizePostcard,
     uid: uid,
     normalizeTags: normalizeTags,

@@ -41,6 +41,11 @@
       </select>
     </div>
 
+    <div class="segmented" role="group" aria-label="Choose a view">
+      <button id="view-wall" class="segmented__btn" type="button" aria-pressed="true" data-view="wall">Wall</button>
+      <button id="view-map" class="segmented__btn" type="button" aria-pressed="false" data-view="map">Map</button>
+    </div>
+
     <button id="add-btn" class="btn btn--primary" type="button">
       <span aria-hidden="true">+</span> Add a postcard
     </button>
@@ -56,12 +61,22 @@
   </div>
 
   <div id="tagbar" class="tagbar" role="group" aria-label="Filter by tag" hidden></div>
+  <div id="senderbar" class="tagbar tagbar--senders" role="group" aria-label="Filter by sender" hidden></div>
 </nav>
 
 <main>
   <p id="status" class="status" role="status" aria-live="polite"></p>
 
   <section id="gallery" class="gallery" aria-label="Postcards" tabindex="-1"></section>
+
+  <section id="map-view" class="mapview" aria-label="Map of where the postcards came from" hidden>
+    <div class="mapview__plate">
+      <svg id="map-svg" role="img" aria-labelledby="map-svg-title" preserveAspectRatio="xMidYMid meet">
+        <title id="map-svg-title">World map with a pin for each place a postcard was sent from</title>
+      </svg>
+    </div>
+    <p id="map-note" class="mapview__note"></p>
+  </section>
 
   <div id="empty" class="empty" hidden>
     <h2>The walls are bare</h2>
@@ -98,7 +113,10 @@
             </span>
           </label>
           <input id="front-file" type="file" accept="image/*" class="sr-only" data-face-input="front">
-          <button type="button" class="btn btn--quiet btn--tiny" data-clear-face="front" hidden>Remove</button>
+          <p class="dropzone__actions">
+            <button type="button" class="btn btn--quiet btn--tiny" data-edit-face="front" hidden>Straighten &amp; crop</button>
+            <button type="button" class="btn btn--quiet btn--tiny" data-clear-face="front" hidden>Remove</button>
+          </p>
         </div>
 
         <div class="dropzone" data-face="back">
@@ -111,7 +129,10 @@
             </span>
           </label>
           <input id="back-file" type="file" accept="image/*" class="sr-only" data-face-input="back">
-          <button type="button" class="btn btn--quiet btn--tiny" data-clear-face="back" hidden>Remove</button>
+          <p class="dropzone__actions">
+            <button type="button" class="btn btn--quiet btn--tiny" data-edit-face="back" hidden>Straighten &amp; crop</button>
+            <button type="button" class="btn btn--quiet btn--tiny" data-clear-face="back" hidden>Remove</button>
+          </p>
         </div>
       </div>
 
@@ -120,9 +141,13 @@
           <label for="f-title">Title</label>
           <input id="f-title" name="title" type="text" required maxlength="120" placeholder="Greetings from the Oregon coast">
         </p>
-        <p class="field">
+        <p class="field field--place">
           <label for="f-place">Place</label>
           <input id="f-place" name="place" type="text" maxlength="120" placeholder="Cannon Beach, Oregon">
+          <span class="field__row">
+            <button type="button" class="btn btn--quiet btn--tiny" id="locate-btn">Find on the map</button>
+            <small id="locate-status" class="hint"></small>
+          </span>
         </p>
         <p class="field">
           <label for="f-date">Postmark date</label>
@@ -142,6 +167,14 @@
           <small class="hint">Comma separated.</small>
         </p>
       </div>
+
+      <p class="field field--coords">
+        <label for="f-lat">Coordinates <em>(optional — fills in from the button above)</em></label>
+        <span class="field__row">
+          <input id="f-lat" name="lat" type="text" inputmode="decimal" maxlength="14" placeholder="Latitude">
+          <input id="f-lon" name="lon" type="text" inputmode="decimal" maxlength="14" placeholder="Longitude">
+        </span>
+      </p>
 
       <p class="field">
         <label for="f-note">Message or memory</label>
@@ -178,7 +211,50 @@
   </div>
 </dialog>
 
+<!-- ── Straighten & crop ────────────────────────────────────────────── -->
+<dialog id="editor" class="sheet sheet--editor" aria-labelledby="editor-title">
+  <div class="sheet__body">
+    <header class="sheet__head">
+      <h2 id="editor-title">Straighten &amp; crop</h2>
+      <button type="button" class="icon-btn" data-editor="cancel" aria-label="Close">&times;</button>
+    </header>
+
+    <div class="editor__stage">
+      <div class="editor__wrap" id="editor-wrap">
+        <canvas id="editor-canvas"></canvas>
+        <div class="crop" id="editor-crop"></div>
+      </div>
+    </div>
+
+    <div class="editor__tools">
+      <div class="editor__group">
+        <button type="button" class="btn btn--quiet btn--tiny" data-editor="left" aria-label="Rotate left">&#8634; Left</button>
+        <button type="button" class="btn btn--quiet btn--tiny" data-editor="right" aria-label="Rotate right">Right &#8635;</button>
+      </div>
+
+      <div class="editor__group editor__group--angle">
+        <label for="editor-angle">Straighten</label>
+        <input id="editor-angle" type="range" min="-15" max="15" step="0.5" value="0">
+        <output id="editor-angle-value">0&deg;</output>
+      </div>
+
+      <div class="editor__group">
+        <button type="button" class="btn btn--quiet btn--tiny" data-editor="trim">Trim the backing</button>
+        <button type="button" class="btn btn--quiet btn--tiny" data-editor="reset">Reset</button>
+      </div>
+    </div>
+
+    <footer class="sheet__foot">
+      <p id="editor-note" class="hint" hidden></p>
+      <button type="button" class="btn btn--quiet" data-editor="cancel">Cancel</button>
+      <button type="button" class="btn btn--primary" data-editor="apply">Use this crop</button>
+    </footer>
+  </div>
+</dialog>
+
+<script src="assets/js/worldmap.js"></script>
 <script src="assets/js/store.js"></script>
+<script src="assets/js/editor.js"></script>
 <script src="assets/js/app.js"></script>
 </body>
 </html>

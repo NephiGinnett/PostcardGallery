@@ -17,6 +17,14 @@
     search: document.getElementById('search'),
     sort: document.getElementById('sort'),
     tagbar: document.getElementById('tagbar'),
+    senderbar: document.getElementById('senderbar'),
+    mapView: document.getElementById('map-view'),
+    mapSvg: document.getElementById('map-svg'),
+    mapNote: document.getElementById('map-note'),
+    locateBtn: document.getElementById('locate-btn'),
+    locateStatus: document.getElementById('locate-status'),
+    viewWall: document.getElementById('view-wall'),
+    viewMap: document.getElementById('view-map'),
     addBtn: document.getElementById('add-btn'),
     exportBtn: document.getElementById('export-btn'),
     importBtn: document.getElementById('import-btn'),
@@ -42,6 +50,8 @@
     collection: [],
     query: '',
     tag: '',
+    sender: '',
+    view: 'wall',
     sort: 'added-desc',
     visible: [],       // ids, in the order shown
     viewerIndex: -1,
@@ -101,9 +111,11 @@
   function currentList() {
     var query = state.query.trim().toLowerCase();
     var tag = state.tag;
+    var sender = state.sender;
 
     var list = all().filter(function (card) {
       if (tag && card.tags.indexOf(tag) === -1) return false;
+      if (sender && card.from !== sender) return false;
       if (query && haystack(card).indexOf(query) === -1) return false;
       return true;
     });
@@ -233,36 +245,47 @@
     return article;
   }
 
-  function renderTags() {
+  /**
+   * Draws one row of filter chips. `values` pulls the facet's values off a
+   * card, so tags (many per card) and senders (one) share the same machinery.
+   */
+  function renderFacet(bar, key, allLabel, values) {
     var counts = Object.create(null);
     all().forEach(function (card) {
-      card.tags.forEach(function (tag) { counts[tag] = (counts[tag] || 0) + 1; });
+      values(card).forEach(function (value) {
+        if (value) counts[value] = (counts[value] || 0) + 1;
+      });
     });
 
-    var tags = Object.keys(counts).sort(function (a, b) {
+    var names = Object.keys(counts).sort(function (a, b) {
       return counts[b] - counts[a] || a.localeCompare(b);
     });
 
-    el.tagbar.textContent = '';
-    if (!tags.length) {
-      el.tagbar.hidden = true;
+    bar.textContent = '';
+    if (!names.length) {
+      bar.hidden = true;
       return;
     }
 
-    tags.unshift('');
-    tags.forEach(function (tag) {
+    names.unshift('');
+    names.forEach(function (name) {
       var chip = document.createElement('button');
       chip.type = 'button';
       chip.className = 'chip';
-      chip.textContent = tag ? tag + ' (' + counts[tag] + ')' : 'Everything';
-      chip.setAttribute('aria-pressed', String(state.tag === tag));
+      chip.textContent = name ? name + ' (' + counts[name] + ')' : allLabel;
+      chip.setAttribute('aria-pressed', String(state[key] === name));
       chip.addEventListener('click', function () {
-        state.tag = state.tag === tag ? '' : tag;
+        state[key] = state[key] === name ? '' : name;
         render();
       });
-      el.tagbar.appendChild(chip);
+      bar.appendChild(chip);
     });
-    el.tagbar.hidden = false;
+    bar.hidden = false;
+  }
+
+  function renderFacets() {
+    renderFacet(el.tagbar, 'tag', 'All tags', function (card) { return card.tags; });
+    renderFacet(el.senderbar, 'sender', 'Everyone', function (card) { return [card.from]; });
   }
 
   function render() {
@@ -275,10 +298,12 @@
     el.gallery.appendChild(fragment);
 
     var total = all().length;
-    var filtering = Boolean(state.query.trim() || state.tag);
+    var filtering = Boolean(state.query.trim() || state.tag || state.sender);
+    var onMap = state.view === 'map';
 
     el.empty.hidden = total > 0;
-    el.gallery.hidden = list.length === 0;
+    el.gallery.hidden = onMap || list.length === 0;
+    el.mapView.hidden = !onMap || total === 0;
 
     if (!total) {
       el.status.textContent = '';
@@ -287,11 +312,122 @@
     } else if (filtering) {
       el.status.textContent = 'Showing ' + list.length + ' of ' + total;
     } else {
-      el.status.textContent = total + (total === 1 ? ' postcard' : ' postcards') + ' on the wall';
+      el.status.textContent = total + (total === 1 ? ' postcard' : ' postcards') +
+                              (onMap ? ' in the collection' : ' on the wall');
     }
 
-    renderTags();
+    if (onMap) renderMap(list);
+
+    renderFacets();
     el.storageMeter.textContent = Store.storageSummary();
+  }
+
+  /* ── Map ───────────────────────────────────────────────────────────── */
+
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+
+  function svgEl(name, attrs) {
+    var node = document.createElementNS(SVG_NS, name);
+    Object.keys(attrs || {}).forEach(function (key) { node.setAttribute(key, attrs[key]); });
+    return node;
+  }
+
+  function renderMap(list) {
+    var atlas = global.WorldMap;
+    if (!atlas) {
+      el.mapNote.textContent = 'The map outline could not be loaded.';
+      return;
+    }
+
+    el.mapSvg.setAttribute('viewBox', atlas.viewBox);
+
+    // Keep the <title> child; rebuild everything after it.
+    while (el.mapSvg.childNodes.length > 1) el.mapSvg.removeChild(el.mapSvg.lastChild);
+
+    var land = svgEl('g', { class: 'map__land' });
+    atlas.paths.forEach(function (d) {
+      land.appendChild(svgEl('path', { d: d, 'fill-rule': 'evenodd' }));
+    });
+    el.mapSvg.appendChild(land);
+
+    // Cards close enough together share one pin.
+    var placed = list.filter(function (card) { return card.lat !== null && card.lon !== null; });
+    var groups = Object.create(null);
+    placed.forEach(function (card) {
+      var key = card.lat.toFixed(1) + ',' + card.lon.toFixed(1);
+      if (!groups[key]) groups[key] = { lat: card.lat, lon: card.lon, cards: [] };
+      groups[key].cards.push(card);
+    });
+
+    var pins = svgEl('g', { class: 'map__pins' });
+    Object.keys(groups).forEach(function (key) {
+      var group = groups[key];
+      var x = (group.lon + 180) / 360 * atlas.width;
+      var y = (90 - group.lat) / 180 * atlas.height;
+      var many = group.cards.length > 1;
+
+      var pin = svgEl('g', {
+        class: 'map__pin',
+        transform: 'translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ')',
+        tabindex: '0',
+        role: 'button'
+      });
+
+      var names = group.cards.map(function (card) {
+        return card.title + (card.place ? ' — ' + card.place : '');
+      });
+      pin.setAttribute('aria-label', many
+        ? group.cards.length + ' postcards from ' + (group.cards[0].place || 'here')
+        : names[0]);
+
+      // A fingertip is bigger than the dot; give it something to land on.
+      pin.appendChild(svgEl('circle', { class: 'map__hit', r: 16 }));
+      pin.appendChild(svgEl('circle', { class: 'map__halo', r: many ? 11 : 9 }));
+      pin.appendChild(svgEl('circle', { class: 'map__dot', r: many ? 6 : 4.5 }));
+
+      if (many) {
+        var count = svgEl('text', { class: 'map__count', y: '2.2' });
+        count.textContent = group.cards.length;
+        pin.appendChild(count);
+      }
+
+      var tip = svgEl('title');
+      tip.textContent = names.join('\n');
+      pin.appendChild(tip);
+
+      function reveal() {
+        // Filter the wall down to this spot rather than opening one card —
+        // a pin can stand for several.
+        openViewer(group.cards[0].id, 'front');
+      }
+      pin.addEventListener('click', reveal);
+      pin.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); reveal(); }
+      });
+
+      pins.appendChild(pin);
+    });
+    el.mapSvg.appendChild(pins);
+
+    var unplaced = list.length - placed.length;
+    if (!list.length) {
+      el.mapNote.textContent = 'No postcards match that search.';
+    } else if (!placed.length) {
+      el.mapNote.textContent = 'None of these have a place yet. Open a postcard’s ' +
+        'entry and use “Find on the map”, or add lat/lon to data/postcards.json.';
+    } else {
+      el.mapNote.textContent = placed.length + (placed.length === 1 ? ' postcard' : ' postcards') +
+        ' pinned' + (unplaced ? ' · ' + unplaced + ' without a place yet' : '') +
+        ' · click a pin to open it';
+    }
+  }
+
+  function setView(view) {
+    state.view = view === 'map' ? 'map' : 'wall';
+    [el.viewWall, el.viewMap].forEach(function (button) {
+      button.setAttribute('aria-pressed', String(button.dataset.view === state.view));
+    });
+    render();
   }
 
   /* ── Gallery interactions ──────────────────────────────────────────── */
@@ -425,17 +561,20 @@
     var preview = zone.querySelector('.dropzone__preview');
     var hint = zone.querySelector('.dropzone__hint');
     var clear = zone.querySelector('[data-clear-face]');
+    var edit = zone.querySelector('[data-edit-face]');
 
     if (dataUrl) {
       preview.src = dataUrl;
       preview.hidden = false;
       hint.hidden = true;
       clear.hidden = false;
+      edit.hidden = false;
     } else {
       preview.removeAttribute('src');
       preview.hidden = true;
       hint.hidden = false;
       clear.hidden = true;
+      edit.hidden = true;
       zone.querySelector('input[type="file"]').value = '';
     }
   }
@@ -466,6 +605,16 @@
     button.addEventListener('click', function () { setFace(button.dataset.clearFace, null); });
   });
 
+  el.composer.querySelectorAll('[data-edit-face]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      var face = button.dataset.editFace;
+      if (!state.draft[face] || !global.PostcardEditor) return;
+
+      global.PostcardEditor.open(state.draft[face], face === 'front' ? 'the front' : 'the back')
+        .then(function (edited) { if (edited) setFace(face, edited); });
+    });
+  });
+
   el.composer.querySelectorAll('.dropzone').forEach(function (zone) {
     ['dragenter', 'dragover'].forEach(function (type) {
       zone.addEventListener(type, function (event) {
@@ -483,11 +632,35 @@
     });
   });
 
+  /* Place lookup — deliberately a button press, never automatic, because it
+     is the only thing here that leaves the browser. */
+  el.locateBtn.addEventListener('click', function () {
+    var place = document.getElementById('f-place').value;
+
+    el.locateBtn.disabled = true;
+    el.locateStatus.textContent = 'Looking…';
+    el.locateStatus.classList.remove('is-error');
+
+    Store.geocode(place)
+      .then(function (hit) {
+        document.getElementById('f-lat').value = hit.lat;
+        document.getElementById('f-lon').value = hit.lon;
+        el.locateStatus.textContent = 'Found ' + hit.label.split(',').slice(0, 3).join(', ');
+      })
+      .catch(function (err) {
+        el.locateStatus.textContent = err.message;
+        el.locateStatus.classList.add('is-error');
+      })
+      .then(function () { el.locateBtn.disabled = false; });
+  });
+
   function openComposer() {
     el.composerForm.reset();
     setFace('front', null);
     setFace('back', null);
     showComposerError('');
+    el.locateStatus.textContent = '';
+    el.locateStatus.classList.remove('is-error');
     if (typeof el.composer.showModal === 'function') el.composer.showModal();
     else el.composer.setAttribute('open', '');
     setTimeout(function () { document.getElementById('f-title').focus(); }, 60);
@@ -525,6 +698,8 @@
       to: data.get('to'),
       note: data.get('note'),
       tags: data.get('tags'),
+      lat: data.get('lat'),
+      lon: data.get('lon'),
       front: { src: state.draft.front, alt: title },
       back: state.draft.back ? { src: state.draft.back, alt: 'The back of ' + title } : null
     });
@@ -618,6 +793,10 @@
   el.sort.addEventListener('change', function () {
     state.sort = el.sort.value;
     render();
+  });
+
+  [el.viewWall, el.viewMap].forEach(function (button) {
+    button.addEventListener('click', function () { setView(button.dataset.view); });
   });
 
   /* ── Boot ──────────────────────────────────────────────────────────── */

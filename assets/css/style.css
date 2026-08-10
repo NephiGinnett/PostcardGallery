@@ -21,6 +21,10 @@
   --accent:      #1f6f6b;
   --danger:      #a33a2c;
 
+  /* Map */
+  --land:        #e4d9be;
+  --land-edge:   #c9bb98;
+
   /* Lines & shadow */
   --hairline:    #e3dbcd;
   --shadow-sm:   0 1px 2px rgba(60, 48, 28, .07), 0 3px 8px rgba(60, 48, 28, .05);
@@ -51,12 +55,17 @@
   --accent:    #6fc0b8;
   --danger:    #e08a7c;
   --hairline:  #45403a;
+  --land:      #453f34;
+  --land-edge: #5c5445;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, .3);
   --shadow-md: 0 2px 6px rgba(0, 0, 0, .35), 0 14px 30px rgba(0, 0, 0, .3);
   --shadow-lg: 0 10px 24px rgba(0, 0, 0, .45), 0 32px 64px rgba(0, 0, 0, .4);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+
+/* Several blocks here set display, which would otherwise out-specify [hidden]. */
+[hidden] { display: none !important; }
 
 html { -webkit-text-size-adjust: 100%; }
 
@@ -233,6 +242,94 @@ textarea { resize: vertical; }
   background: var(--brass-tint);
   border-color: var(--brass);
   color: var(--ink);
+}
+
+.tagbar--senders { padding-top: 0; }
+
+/* Wall / Map switch */
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  background: var(--mat);
+  padding: 2px;
+}
+.segmented__btn {
+  font: inherit;
+  font-size: .86rem;
+  line-height: 1;
+  padding: .5rem .95rem;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: background-color .18s ease, color .18s ease;
+}
+.segmented__btn:hover { color: var(--ink); }
+.segmented__btn[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--wall);
+}
+
+/* ── Map ──────────────────────────────────────────────────────────────── */
+
+.mapview {
+  width: var(--page);
+  margin: 1rem auto clamp(3rem, 8vw, 6rem);
+}
+
+.mapview__plate {
+  background: var(--mat);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  padding: clamp(.75rem, 2vw, 1.5rem);
+  box-shadow: var(--shadow-md);
+}
+
+#map-svg { width: 100%; height: auto; display: block; }
+
+.map__land path {
+  fill: var(--land);
+  stroke: var(--land-edge);
+  stroke-width: .7;
+  stroke-linejoin: round;
+}
+
+.map__pin { cursor: pointer; }
+.map__hit { fill: none; pointer-events: all; }
+.map__halo {
+  fill: var(--brass);
+  opacity: .18;
+  transition: opacity .18s ease, r .18s ease;
+}
+.map__dot {
+  fill: var(--danger);
+  stroke: var(--mat);
+  stroke-width: 1.4;
+  transition: r .18s ease;
+}
+.map__pin:hover .map__halo,
+.map__pin:focus-visible .map__halo { opacity: .4; }
+.map__pin:hover .map__dot { r: 6.5; }
+.map__pin:focus-visible { outline: none; }
+.map__pin:focus-visible .map__dot { stroke: var(--accent); stroke-width: 2.2; }
+
+.map__count {
+  fill: var(--mat);
+  font-family: var(--sans);
+  font-size: 7px;
+  font-weight: 600;
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+.mapview__note {
+  margin: 1rem 0 0;
+  font-size: .78rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
 }
 
 /* ── Gallery ──────────────────────────────────────────────────────────── */
@@ -516,6 +613,101 @@ dialog::backdrop { background: rgba(35, 30, 24, .45); backdrop-filter: blur(3px)
 .dropzone__hint strong { display: block; font-weight: 600; font-size: .92rem; }
 .dropzone__hint small { color: var(--ink-faint); }
 .dropzone__preview { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+.dropzone__actions { display: flex; gap: .4rem; flex-wrap: wrap; margin: 0; }
+.field__row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin-top: .35rem; }
+.field__row input { flex: 1 1 7rem; }
+.field--coords label em { font-style: normal; text-transform: none; letter-spacing: .02em; }
+.hint.is-error { color: var(--danger); }
+
+/* ── Straighten & crop ────────────────────────────────────────────────── */
+
+.sheet--editor { width: min(880px, calc(100% - 2rem)); }
+
+.editor__stage {
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  background: var(--wall-deep);
+  min-height: 220px;
+  overflow: hidden;   /* contains the crop box's huge dimming outline */
+}
+
+.editor__wrap {
+  position: relative;
+  touch-action: none;              /* the crop box owns the gestures */
+  box-shadow: var(--shadow-md);
+  line-height: 0;
+}
+.editor__wrap canvas { width: 100%; height: 100%; display: block; }
+
+.crop {
+  position: absolute;
+  border: 1px solid var(--mat);
+  outline: 9999px solid rgba(28, 24, 18, .55);
+  cursor: move;
+  box-sizing: border-box;
+}
+/* Thirds, to line the card's edges up against. */
+.crop::before, .crop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: .35;
+}
+.crop::before {
+  background:
+    linear-gradient(to right, transparent 33.3%, var(--mat) 33.3%, var(--mat) calc(33.3% + 1px), transparent calc(33.3% + 1px)),
+    linear-gradient(to right, transparent 66.6%, var(--mat) 66.6%, var(--mat) calc(66.6% + 1px), transparent calc(66.6% + 1px));
+}
+.crop::after {
+  background:
+    linear-gradient(to bottom, transparent 33.3%, var(--mat) 33.3%, var(--mat) calc(33.3% + 1px), transparent calc(33.3% + 1px)),
+    linear-gradient(to bottom, transparent 66.6%, var(--mat) 66.6%, var(--mat) calc(66.6% + 1px), transparent calc(66.6% + 1px));
+}
+
+.crop__handle {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  background: var(--mat);
+  border: 1px solid var(--ink-faint);
+  border-radius: 2px;
+}
+.crop__handle--nw { top: -8px; left: -8px; cursor: nwse-resize; }
+.crop__handle--ne { top: -8px; right: -8px; cursor: nesw-resize; }
+.crop__handle--se { bottom: -8px; right: -8px; cursor: nwse-resize; }
+.crop__handle--sw { bottom: -8px; left: -8px; cursor: nesw-resize; }
+.crop__handle--n { top: -8px; left: 50%; margin-left: -8px; cursor: ns-resize; }
+.crop__handle--s { bottom: -8px; left: 50%; margin-left: -8px; cursor: ns-resize; }
+.crop__handle--w { left: -8px; top: 50%; margin-top: -8px; cursor: ew-resize; }
+.crop__handle--e { right: -8px; top: 50%; margin-top: -8px; cursor: ew-resize; }
+
+.editor__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 1.5rem;
+  border-top: 1px solid var(--hairline);
+}
+.editor__group { display: flex; align-items: center; gap: .5rem; }
+.editor__group--angle { flex: 1 1 14rem; }
+.editor__group--angle label {
+  font-size: .7rem;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.editor__group--angle input[type="range"] { flex: 1 1 auto; width: auto; accent-color: var(--accent); }
+.editor__group--angle output {
+  font-size: .78rem;
+  color: var(--ink-soft);
+  min-width: 3.2rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
 
 .grid-fields {
   display: grid;
