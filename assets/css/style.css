@@ -266,9 +266,14 @@ textarea { resize: vertical; }
   padding: 14px;
   box-shadow: var(--shadow-md);
   perspective: 1400px;
+  cursor: pointer;
   transition: transform .3s cubic-bezier(.2, .8, .3, 1), box-shadow .3s ease;
 }
 .card:hover .card__frame { transform: translateY(-4px); box-shadow: var(--shadow-lg); }
+.card__frame:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 6px;
+}
 
 .card__flipper {
   position: relative;
@@ -309,33 +314,36 @@ textarea { resize: vertical; }
     var(--wall-deep);
 }
 
-.card__tools {
-  position: absolute;
-  right: 20px;
-  bottom: 20px;
-  display: flex;
-  gap: .35rem;
-  opacity: 0;
-  transform: translateY(4px);
-  transition: opacity .2s ease, transform .2s ease;
+/* Discoverability for the two gestures, and a fallback where hover can't
+   happen. Exactly one of the pair shows on any given device. */
+.card__hint {
+  margin: .75rem 0 0;
+  font-size: .66rem;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--brass);
+  opacity: .7;
 }
-.card:hover .card__tools,
-.card:focus-within .card__tools { opacity: 1; transform: none; }
 
-.pill {
+.card__flip {
+  display: none;
   font: inherit;
   font-size: .72rem;
-  letter-spacing: .06em;
-  padding: .32rem .7rem;
+  letter-spacing: .08em;
+  margin-top: .75rem;
+  padding: .35rem .85rem;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
-  background: color-mix(in srgb, var(--mat) 92%, transparent);
-  color: var(--ink);
+  border: 1px solid var(--hairline);
+  background: transparent;
+  color: var(--ink-soft);
   cursor: pointer;
-  backdrop-filter: blur(6px);
-  box-shadow: var(--shadow-sm);
 }
-.pill:hover { background: var(--mat); }
+.card__flip:hover { background: var(--mat); color: var(--ink); }
+
+@media (hover: none) {
+  .card__hint { display: none; }
+  .card__flip { display: inline-block; }
+}
 
 /* Museum wall label */
 .card__label {
@@ -662,6 +670,6 @@ dialog::backdrop { background: rgba(35, 30, 24, .45); backdrop-filter: blur(3px)
 }
 
 @media print {
-  .toolbar, .colophon, .card__tools, .skip-link, .status { display: none !important; }
+  .toolbar, .colophon, .card__hint, .card__flip, .skip-link, .status { display: none !important; }
   .card__frame { box-shadow: none; break-inside: avoid; }
 }

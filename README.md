@@ -96,7 +96,9 @@ the published collection is skipped, but anything you add yourself still shows u
 
 ## Details worth knowing
 
-- **Flip** turns a card over in place; **View** opens it large, with arrow-key navigation between cards.
+- **Hover** a card and it turns over on the wall; move away and it turns back. **Click** it — anywhere —
+  to bring it up large, showing whichever face you were looking at, with arrow keys moving between cards.
+  On touch screens, where nothing can hover, each card gets a *Turn it over* button instead.
 - Search covers titles, places, names, tags, and message text. Tag chips filter; sorting handles
   postmark dates and undated cards.
 - **Lights** dims the gallery to a warm evening mode, remembered between visits.

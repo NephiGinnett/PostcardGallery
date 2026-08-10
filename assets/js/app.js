@@ -7,6 +7,9 @@
   var Store = global.PostcardStore;
   var LIGHTS_KEY = 'postcardgallery:lights';
 
+  /* Touch screens cannot hover, so they get an explicit flip button instead. */
+  var canHover = !global.matchMedia || global.matchMedia('(hover: hover)').matches;
+
   var el = {
     gallery: document.getElementById('gallery'),
     empty: document.getElementById('empty'),
@@ -152,36 +155,25 @@
     article.dataset.id = card.id;
     article.dataset.face = 'front';
 
+    /* The whole card is the affordance: brush past it and it turns over,
+       click it and it goes up under the light. */
     var frame = document.createElement('div');
     frame.className = 'card__frame';
+    frame.setAttribute('role', 'button');
+    frame.tabIndex = 0;
+    frame.setAttribute('aria-label', 'View ' + card.title + ' in detail');
 
     var flipper = document.createElement('div');
     flipper.className = 'card__flipper';
     flipper.appendChild(faceNode(card, 'front'));
     flipper.appendChild(faceNode(card, 'back'));
     frame.appendChild(flipper);
-
-    var tools = document.createElement('div');
-    tools.className = 'card__tools';
-
-    var flip = document.createElement('button');
-    flip.type = 'button';
-    flip.className = 'pill';
-    flip.dataset.action = 'flip';
-    flip.textContent = card.back ? 'Flip' : 'Flip (no back)';
-    flip.setAttribute('aria-label', 'Flip ' + card.title);
-
-    var open = document.createElement('button');
-    open.type = 'button';
-    open.className = 'pill';
-    open.dataset.action = 'open';
-    open.textContent = 'View';
-    open.setAttribute('aria-label', 'View ' + card.title + ' full size');
-
-    tools.appendChild(flip);
-    tools.appendChild(open);
-    frame.appendChild(tools);
     article.appendChild(frame);
+
+    if (canHover && card.back) {
+      frame.addEventListener('mouseenter', function () { article.dataset.face = 'back'; });
+      frame.addEventListener('mouseleave', function () { article.dataset.face = 'front'; });
+    }
 
     var label = document.createElement('div');
     label.className = 'card__label';
@@ -216,6 +208,25 @@
         tagWrap.appendChild(chip);
       });
       label.appendChild(tagWrap);
+    }
+
+    /* Only one of these two is ever visible — the hint on machines with a
+       pointer, the button on touch screens, where nothing can hover. */
+    var hint = document.createElement('p');
+    hint.className = 'card__hint';
+    hint.textContent = card.back
+      ? 'Hover to flip · click for detail'
+      : 'Click for detail';
+    label.appendChild(hint);
+
+    if (card.back) {
+      var flip = document.createElement('button');
+      flip.type = 'button';
+      flip.className = 'card__flip';
+      flip.dataset.action = 'flip';
+      flip.textContent = 'Turn it over';
+      flip.setAttribute('aria-label', 'Turn over ' + card.title);
+      label.appendChild(flip);
     }
 
     article.appendChild(label);
@@ -285,18 +296,34 @@
 
   /* ── Gallery interactions ──────────────────────────────────────────── */
 
+  function toggleFace(article) {
+    article.dataset.face = article.dataset.face === 'front' ? 'back' : 'front';
+    var button = article.querySelector('.card__flip');
+    if (button) button.textContent = article.dataset.face === 'back' ? 'Turn it back' : 'Turn it over';
+  }
+
   el.gallery.addEventListener('click', function (event) {
-    var button = event.target.closest('[data-action]');
     var article = event.target.closest('.card');
     if (!article) return;
 
-    if (button && button.dataset.action === 'flip') {
-      article.dataset.face = article.dataset.face === 'front' ? 'back' : 'front';
+    if (event.target.closest('[data-action="flip"]')) {
+      toggleFace(article);
       return;
     }
-    if (button && button.dataset.action === 'open') {
+    // Clicking the card itself opens whichever face is currently showing.
+    if (event.target.closest('.card__frame')) {
       openViewer(article.dataset.id, article.dataset.face);
     }
+  });
+
+  el.gallery.addEventListener('keydown', function (event) {
+    if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Spacebar') return;
+
+    var frame = event.target.closest('.card__frame');
+    if (!frame) return;
+
+    event.preventDefault();
+    openViewer(frame.parentNode.dataset.id, frame.parentNode.dataset.face);
   });
 
   /* ── Viewer ────────────────────────────────────────────────────────── */
