@@ -1,0 +1,44 @@
+{
+  "$comment": "The published collection. Anything listed here appears for every visitor. Add a card by copying an entry, dropping your images in assets/postcards/, and committing. 'back' is optional. Delete these three samples whenever you like.",
+  "version": 1,
+  "postcards": [
+    {
+      "id": "sample-coast",
+      "title": "Greetings from the Oregon coast",
+      "place": "Cannon Beach, Oregon",
+      "date": "1998-07-14",
+      "from": "Grandma Ruth",
+      "to": "Me",
+      "note": "Sample card. The sun didn't come out until the last afternoon, and then it came out all at once. We walked to the big rock at low tide and your grandfather insisted on rolling up his trousers.",
+      "tags": ["sample", "family", "coast"],
+      "added": "2024-01-03T09:00:00.000Z",
+      "front": { "src": "assets/samples/coast-front.svg", "alt": "Illustrated rocky coastline at sunset" },
+      "back": { "src": "assets/samples/coast-back.svg", "alt": "Handwritten note with a Cannon Beach postmark" }
+    },
+    {
+      "id": "sample-alps",
+      "title": "The valley below Grindelwald",
+      "place": "Grindelwald, Switzerland",
+      "date": "2014-05-02",
+      "from": "Dad",
+      "to": "Home",
+      "note": "Sample card. Cheaper to send a postcard than to call, so here it is: the mountains are exactly as advertised and the coffee is not.",
+      "tags": ["sample", "travel", "mountains"],
+      "added": "2024-01-02T09:00:00.000Z",
+      "front": { "src": "assets/samples/alps-front.svg", "alt": "Snowy mountains above a green valley" },
+      "back": { "src": "assets/samples/alps-back.svg", "alt": "Handwritten message with an alpine stamp" }
+    },
+    {
+      "id": "sample-desert",
+      "title": "Red rock, no message",
+      "place": "Monument Valley, Utah",
+      "date": "2009-09",
+      "from": "",
+      "to": "",
+      "note": "Sample card, kept blank on the back — this is what a card with no back image looks like in the gallery.",
+      "tags": ["sample", "travel", "desert"],
+      "added": "2024-01-01T09:00:00.000Z",
+      "front": { "src": "assets/samples/desert-front.svg", "alt": "Red desert mesas under a wide sky" }
+    }
+  ]
+}

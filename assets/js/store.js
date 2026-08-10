@@ -1,0 +1,268 @@
+/* Postcard Gallery — data layer.
+ *
+ * Two sources of postcards:
+ *   1. data/postcards.json  — the published collection, committed to the repo.
+ *   2. localStorage         — cards uploaded from this browser, private to it.
+ *
+ * Classic script (no modules) so index.html also works when opened as a
+ * plain file:// during local tinkering.
+ */
+(function (global) {
+  'use strict';
+
+  var STORAGE_KEY = 'postcardgallery:v1';
+  var COLLECTION_URL = 'data/postcards.json';
+
+  /* Images are downscaled before they go anywhere near localStorage — a phone
+     photo is several megabytes and the whole origin only gets about five. */
+  var MAX_EDGE = 1600;
+  var JPEG_QUALITY = 0.82;
+  var PASSTHROUGH_BYTES = 250 * 1024;
+
+  function uid() {
+    return 'pc_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  }
+
+  function str(value, fallback) {
+    return typeof value === 'string' ? value.trim() : (fallback || '');
+  }
+
+  function normalizeTags(tags) {
+    var list = Array.isArray(tags) ? tags : String(tags || '').split(',');
+    var seen = Object.create(null);
+    var out = [];
+    list.forEach(function (tag) {
+      var clean = String(tag || '').trim().toLowerCase();
+      if (!clean || seen[clean]) return;
+      seen[clean] = true;
+      out.push(clean);
+    });
+    return out;
+  }
+
+  /* Accepts both the hand-written JSON shape and our own exports. */
+  function normalizePostcard(raw, origin) {
+    if (!raw || typeof raw !== 'object') return null;
+
+    var front = typeof raw.front === 'string' ? { src: raw.front } : (raw.front || {});
+    var back = typeof raw.back === 'string' ? { src: raw.back } : (raw.back || {});
+    if (!str(front.src)) return null;
+
+    return {
+      id: str(raw.id) || uid(),
+      title: str(raw.title) || 'Untitled postcard',
+      place: str(raw.place),
+      date: str(raw.date),
+      from: str(raw.from),
+      to: str(raw.to),
+      note: str(raw.note),
+      tags: normalizeTags(raw.tags),
+      front: { src: str(front.src), alt: str(front.alt) },
+      back: str(back.src) ? { src: str(back.src), alt: str(back.alt) } : null,
+      added: str(raw.added) || new Date().toISOString(),
+      origin: origin || 'local'
+    };
+  }
+
+  /* ── localStorage ──────────────────────────────────────────────────── */
+
+  function readLocal() {
+    var stored;
+    try {
+      stored = global.localStorage.getItem(STORAGE_KEY);
+    } catch (err) {
+      return []; // Private browsing, or storage disabled entirely.
+    }
+    if (!stored) return [];
+
+    try {
+      var parsed = JSON.parse(stored);
+      var list = Array.isArray(parsed) ? parsed : parsed.postcards;
+      if (!Array.isArray(list)) return [];
+      return list.map(function (item) { return normalizePostcard(item, 'local'); })
+                 .filter(Boolean);
+    } catch (err) {
+      console.warn('Saved postcards could not be read; leaving them untouched.', err);
+      return [];
+    }
+  }
+
+  function writeLocal(list) {
+    try {
+      global.localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, postcards: list }));
+      return { ok: true };
+    } catch (err) {
+      var full = err && (err.name === 'QuotaExceededError' || err.code === 22 || err.code === 1014);
+      return {
+        ok: false,
+        message: full
+          ? 'This browser is out of room for images. Export a backup, then remove a few cards.'
+          : 'The postcard could not be saved to this browser.'
+      };
+    }
+  }
+
+  function storageBytes() {
+    try {
+      return (global.localStorage.getItem(STORAGE_KEY) || '').length;
+    } catch (err) {
+      return 0;
+    }
+  }
+
+  /* ── Published collection ──────────────────────────────────────────── */
+
+  function loadCollection() {
+    if (!global.fetch) return Promise.resolve([]);
+
+    return global.fetch(COLLECTION_URL, { cache: 'no-cache' })
+      .then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
+      .then(function (data) {
+        var list = Array.isArray(data) ? data : (data && data.postcards);
+        if (!Array.isArray(list)) return [];
+        return list.map(function (item) { return normalizePostcard(item, 'collection'); })
+                   .filter(Boolean);
+      })
+      .catch(function (err) {
+        // Missing or unreadable is fine — the gallery just starts empty.
+        console.info('No published collection loaded (' + err.message + ').');
+        return [];
+      });
+  }
+
+  /* ── Image intake ──────────────────────────────────────────────────── */
+
+  function readFileAsDataURL(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () { resolve(reader.result); };
+      reader.onerror = function () { reject(new Error('That image could not be read.')); };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function loadImage(src) {
+    return new Promise(function (resolve, reject) {
+      var img = new Image();
+      img.onload = function () { resolve(img); };
+      img.onerror = function () { reject(new Error('That file does not look like an image.')); };
+      img.src = src;
+    });
+  }
+
+  /**
+   * Turn a picked File into a storable data URL, shrinking it when it is
+   * bigger than the gallery will ever need. SVGs and already-small files pass
+   * through untouched.
+   */
+  function prepareImage(file) {
+    if (!file) return Promise.reject(new Error('No image chosen.'));
+    if (!/^image\//.test(file.type)) return Promise.reject(new Error('Please choose an image file.'));
+
+    return readFileAsDataURL(file).then(function (dataUrl) {
+      if (file.type === 'image/svg+xml' || file.size <= PASSTHROUGH_BYTES) return dataUrl;
+
+      return loadImage(dataUrl).then(function (img) {
+        var scale = Math.min(1, MAX_EDGE / Math.max(img.naturalWidth, img.naturalHeight));
+        var width = Math.max(1, Math.round(img.naturalWidth * scale));
+        var height = Math.max(1, Math.round(img.naturalHeight * scale));
+
+        var canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+
+        var ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff'; // Flatten transparency; JPEG has no alpha.
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0, width, height);
+
+        var shrunk = canvas.toDataURL('image/jpeg', JPEG_QUALITY);
+        return shrunk.length < dataUrl.length ? shrunk : dataUrl;
+      }).catch(function () {
+        return dataUrl; // Cannot decode it here — keep the original bytes.
+      });
+    });
+  }
+
+  /* ── Public API ────────────────────────────────────────────────────── */
+
+  var local = readLocal();
+
+  var Store = {
+    STORAGE_KEY: STORAGE_KEY,
+
+    loadCollection: loadCollection,
+    prepareImage: prepareImage,
+    normalize: normalizePostcard,
+    uid: uid,
+    normalizeTags: normalizeTags,
+
+    localPostcards: function () { return local.slice(); },
+
+    add: function (postcard) {
+      var record = normalizePostcard(postcard, 'local');
+      if (!record) return { ok: false, message: 'A front image is required.' };
+
+      var next = [record].concat(local);
+      var result = writeLocal(next);
+      if (!result.ok) return result;
+
+      local = next;
+      return { ok: true, postcard: record };
+    },
+
+    remove: function (id) {
+      var next = local.filter(function (item) { return item.id !== id; });
+      if (next.length === local.length) return { ok: false, message: 'That postcard is not stored here.' };
+
+      var result = writeLocal(next);
+      if (!result.ok) return result;
+
+      local = next;
+      return { ok: true };
+    },
+
+    /** Merge imported cards in, skipping ids that already exist. */
+    importPostcards: function (raw) {
+      var list = Array.isArray(raw) ? raw : (raw && raw.postcards);
+      if (!Array.isArray(list)) return { ok: false, message: 'That file is not a postcard export.' };
+
+      var known = Object.create(null);
+      local.forEach(function (item) { known[item.id] = true; });
+
+      var incoming = list
+        .map(function (item) { return normalizePostcard(item, 'local'); })
+        .filter(function (item) { return item && !known[item.id]; });
+
+      if (!incoming.length) return { ok: true, added: 0 };
+
+      var next = incoming.concat(local);
+      var result = writeLocal(next);
+      if (!result.ok) return result;
+
+      local = next;
+      return { ok: true, added: incoming.length };
+    },
+
+    exportPostcards: function () {
+      return {
+        version: 1,
+        exported: new Date().toISOString(),
+        postcards: local
+      };
+    },
+
+    storageSummary: function () {
+      var bytes = storageBytes();
+      if (!local.length) return '';
+      var mb = (bytes / (1024 * 1024)).toFixed(1);
+      return local.length + (local.length === 1 ? ' postcard' : ' postcards') +
+             ' saved in this browser · about ' + mb + ' MB used';
+    }
+  };
+
+  global.PostcardStore = Store;
+})(window);

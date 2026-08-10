@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 600" role="img" aria-label="Illustrated postcard of a rocky coastline at sunset">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffd9a0"/>
+      <stop offset="45%" stop-color="#ffb27a"/>
+      <stop offset="100%" stop-color="#f2867a"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#e98f76"/>
+      <stop offset="100%" stop-color="#7d6f8f"/>
+    </linearGradient>
+  </defs>
+  <rect width="900" height="600" fill="url(#sky)"/>
+  <circle cx="640" cy="250" r="62" fill="#fff3d6" opacity=".95"/>
+  <rect y="330" width="900" height="270" fill="url(#sea)"/>
+  <g fill="#fffaf0" opacity=".55">
+    <rect x="0" y="392" width="900" height="3" rx="1.5"/>
+    <rect x="60" y="436" width="780" height="3" rx="1.5"/>
+    <rect x="0" y="486" width="900" height="4" rx="2"/>
+  </g>
+  <path d="M0 600 L0 470 Q140 430 250 486 Q360 540 470 500 Q620 448 900 508 L900 600 Z" fill="#e7cfa6"/>
+  <path d="M150 330 q28 -120 66 -8 q16 46 6 8 z" fill="#4a4453"/>
+  <path d="M120 340 q60 -160 130 0 z" fill="#5b5266"/>
+  <path d="M700 344 q42 -96 84 0 z" fill="#5b5266"/>
+  <g fill="#3f3a48">
+    <path d="M300 560 q60 -30 120 -6 l-4 12 q-58 -22 -114 6 z"/>
+    <circle cx="470" cy="548" r="9"/>
+    <circle cx="512" cy="556" r="6"/>
+  </g>
+  <g fill="#3f3a48" opacity=".8">
+    <path d="M620 200 q14 -12 28 0 q-14 -6 -28 0 z"/>
+    <path d="M660 178 q14 -12 28 0 q-14 -6 -28 0 z"/>
+  </g>
+  <rect x="18" y="18" width="864" height="564" fill="none" stroke="#fffaf0" stroke-width="10" opacity=".85"/>
+</svg>
