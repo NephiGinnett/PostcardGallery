@@ -13,6 +13,12 @@
   var STORAGE_KEY = 'postcardgallery:v1';
   var COLLECTION_URL = 'data/postcards.json';
 
+  /* Where committed postcard images live, and which repository to ask about
+     them. On a *.github.io address both are read off the URL, so a fork needs
+     no edit; this is the fallback for local work and custom domains. */
+  var IMAGE_FOLDER = 'assets/postcards';
+  var DEFAULT_REPO = { owner: 'NephiGinnett', repo: 'PostcardGallery' };
+
   /* Images are downscaled before they go anywhere near localStorage — a phone
      photo is several megabytes and the whole origin only gets about five. */
   var MAX_EDGE = 1600;
@@ -40,6 +46,12 @@
     return out;
   }
 
+  function coord(value, limit) {
+    var number = typeof value === 'number' ? value : parseFloat(value);
+    if (isNaN(number) || number < -limit || number > limit) return null;
+    return Math.round(number * 10000) / 10000;
+  }
+
   /* Accepts both the hand-written JSON shape and our own exports. */
   function normalizePostcard(raw, origin) {
     if (!raw || typeof raw !== 'object') return null;
@@ -48,7 +60,12 @@
     var back = typeof raw.back === 'string' ? { src: raw.back } : (raw.back || {});
     if (!str(front.src)) return null;
 
+    var lat = coord(raw.lat, 90);
+    var lon = coord(raw.lon, 180);
+
     return {
+      lat: lat !== null && lon !== null ? lat : null,
+      lon: lat !== null && lon !== null ? lon : null,
       id: str(raw.id) || uid(),
       title: str(raw.title) || 'Untitled postcard',
       place: str(raw.place),
@@ -133,6 +150,235 @@
       });
   }
 
+  /* ── Postcards discovered from the images folder ───────────────────── */
+
+  var INDEX_URL = 'data/images.json';
+
+  var FACE_SUFFIX = /[-_](front|back)$/i;
+  var DATE_PREFIX = /^(\d{4}(?:-\d{2}(?:-\d{2})?)?)[-_]+(?=.)/;
+
+  function titleFromSlug(slug) {
+    var words = slug.replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!words) return 'Untitled postcard';
+
+    return words.split(' ').map(function (word) {
+      return word.charAt(0).toUpperCase() + word.slice(1);
+    }).join(' ');
+  }
+
+  /**
+   * Turns a list of filenames into postcards.
+   *
+   *   1998-07-14-cannon-beach-front.jpg  ┐  one card, both faces, dated
+   *   1998-07-14-cannon-beach-back.jpg   ┘
+   *   paris.jpg                             one card, front only
+   *
+   * A leading date is lifted out of the name and the rest becomes the title.
+   * Images already spoken for by data/postcards.json are skipped, so a
+   * hand-written entry always beats the guess made from a filename.
+   */
+  function postcardsFromIndex(names, folder, stamp, taken) {
+    var groups = [];
+    var byKey = Object.create(null);
+
+    names.forEach(function (name) {
+      var stem = String(name).replace(/\.[^.]+$/, '');
+      var faceMatch = FACE_SUFFIX.exec(stem);
+      var face = faceMatch ? faceMatch[1].toLowerCase() : 'front';
+      var key = faceMatch ? stem.slice(0, faceMatch.index) : stem;
+
+      if (!byKey[key]) {
+        byKey[key] = { key: key, front: null, back: null };
+        groups.push(byKey[key]);
+      }
+      // An explicit -front wins over a bare filename for the same card.
+      if (face === 'back') byKey[key].back = byKey[key].back || name;
+      else if (!byKey[key].front || faceMatch) byKey[key].front = name;
+    });
+
+    return groups.map(function (group) {
+      if (!group.front) return null;
+
+      var src = folder + '/' + group.front;
+      if (taken[src]) return null;
+
+      var slug = group.key;
+      var date = '';
+      var dated = DATE_PREFIX.exec(slug);
+      if (dated) {
+        date = dated[1];
+        slug = slug.slice(dated[0].length);
+      }
+
+      var title = titleFromSlug(slug);
+      return normalizePostcard({
+        id: 'folder:' + group.key,
+        title: title,
+        date: date,
+        added: stamp,
+        front: { src: src, alt: title },
+        back: group.back ? { src: folder + '/' + group.back, alt: 'The back of ' + title } : null
+      }, 'folder');
+    }).filter(Boolean);
+  }
+
+  /**
+   * @param {object[]} known  postcards already described by hand, whose images
+   *                          should not be listed a second time
+   */
+  function loadFolderPostcards(known) {
+    if (!global.fetch) return Promise.resolve([]);
+
+    var taken = Object.create(null);
+    (known || []).forEach(function (card) {
+      if (card.front && card.front.src) taken[card.front.src] = true;
+      if (card.back && card.back.src) taken[card.back.src] = true;
+    });
+
+    return global.fetch(INDEX_URL, { cache: 'no-cache' })
+      .then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
+      .then(function (data) {
+        if (!data || !Array.isArray(data.images)) return [];
+        return postcardsFromIndex(
+          data.images,
+          str(data.folder) || IMAGE_FOLDER,
+          str(data.generated) || new Date(0).toISOString(),
+          taken
+        );
+      })
+      .catch(function (err) {
+        // No index yet, or unreadable. The curated collection still stands.
+        console.info('No folder index loaded (' + err.message + ').');
+        return [];
+      });
+  }
+
+  /* ── Images already committed to the repository ────────────────────── */
+
+  var repoImageCache = null;
+
+  function repoTarget() {
+    var pages = /^([^.]+)\.github\.io$/i.exec(global.location.hostname);
+    if (!pages) return DEFAULT_REPO;
+
+    var first = global.location.pathname.split('/').filter(Boolean)[0];
+    return {
+      owner: pages[1],
+      // A user site lives at the root; a project site is under /<repo>/.
+      repo: first && !/\.html?$/i.test(first) ? first : pages[1] + '.github.io'
+    };
+  }
+
+  /**
+   * Lists the images sitting in assets/postcards/ on the repository's default
+   * branch, using GitHub's public API. No token: the repository is public, so
+   * this is an anonymous read, and anonymous callers get 60 an hour — ample
+   * for picking a picture now and then. The answer is cached for the session.
+   */
+  function listRepoImages() {
+    if (repoImageCache) return Promise.resolve(repoImageCache);
+    if (!global.fetch) return Promise.reject(new Error('This browser cannot list the folder.'));
+
+    var target = repoTarget();
+    var url = 'https://api.github.com/repos/' + target.owner + '/' + target.repo +
+              '/contents/' + IMAGE_FOLDER;
+
+    return global.fetch(url, { headers: { 'Accept': 'application/vnd.github+json' } })
+      .then(function (res) {
+        if (res.status === 404) {
+          throw new Error('No ' + IMAGE_FOLDER + '/ folder in ' + target.owner + '/' +
+                          target.repo + ' yet. Add your scans there and commit.');
+        }
+        if (res.status === 403) {
+          throw new Error('GitHub is rate-limiting this address. Try again in a few minutes.');
+        }
+        if (!res.ok) throw new Error('GitHub answered ' + res.status + '.');
+        return res.json();
+      })
+      .then(function (entries) {
+        if (!Array.isArray(entries)) throw new Error('That path is not a folder.');
+
+        var images = entries
+          .filter(function (entry) {
+            return entry && entry.type === 'file' &&
+                   /\.(jpe?g|png|gif|webp|avif|svg)$/i.test(entry.name);
+          })
+          .map(function (entry) {
+            return { name: entry.name, path: entry.path, size: entry.size || 0 };
+          })
+          .sort(function (a, b) { return a.name.localeCompare(b.name); });
+
+        repoImageCache = images;
+        return images;
+      })
+      .catch(function (err) {
+        var message = err && err.message;
+        throw new Error(!message || /Failed to fetch|NetworkError/i.test(message)
+          ? 'Could not reach GitHub to list the folder.'
+          : message);
+      });
+  }
+
+  function forgetRepoImages() { repoImageCache = null; }
+
+  /* ── Placing a postcard on the map ─────────────────────────────────── */
+
+  /**
+   * Look up a place name's coordinates using OpenStreetMap's public Nominatim
+   * service. This is the one thing in the gallery that talks to an outside
+   * server, it only ever happens when someone presses the button, and it only
+   * sends the place text they typed. The answer is stored on the card, so the
+   * map itself never needs the network.
+   */
+  function geocode(place) {
+    var query = str(place);
+    if (!query) return Promise.reject(new Error('Type a place first.'));
+    if (!global.fetch) return Promise.reject(new Error('This browser cannot look places up.'));
+
+    var url = 'https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' +
+              encodeURIComponent(query);
+
+    // Without this the button can spin forever behind a firewall.
+    var options = { headers: { 'Accept': 'application/json' } };
+    var timer = null;
+    if (global.AbortController) {
+      var controller = new global.AbortController();
+      options.signal = controller.signal;
+      timer = global.setTimeout(function () { controller.abort(); }, 12000);
+    }
+
+    return global.fetch(url, options)
+      .then(function (res) {
+        if (!res.ok) throw new Error('The lookup service answered ' + res.status + '.');
+        return res.json();
+      })
+      .then(function (results) {
+        if (!results || !results.length) throw new Error('No place found by that name.');
+
+        var hit = results[0];
+        var lat = coord(hit.lat, 90);
+        var lon = coord(hit.lon, 180);
+        if (lat === null || lon === null) throw new Error('That answer could not be read.');
+
+        return { lat: lat, lon: lon, label: str(hit.display_name) || query };
+      })
+      .catch(function (err) {
+        // Offline, blocked, timed out, rate-limited — all one thing to the
+        // person waiting: it didn't work, here is what to do instead.
+        var message = err && err.message;
+        var opaque = !message || /Failed to fetch|aborted|NetworkError|signal/i.test(message) ||
+                     (err && err.name === 'AbortError');
+        throw new Error(opaque
+          ? 'Could not reach the lookup service. You can type the coordinates instead.'
+          : message);
+      })
+      .then(function (hit) { if (timer) global.clearTimeout(timer); return hit; },
+            function (err) { if (timer) global.clearTimeout(timer); throw err; });
+  }
+
   /* ── Image intake ──────────────────────────────────────────────────── */
 
   function readFileAsDataURL(file) {
@@ -195,7 +441,12 @@
     STORAGE_KEY: STORAGE_KEY,
 
     loadCollection: loadCollection,
+    loadFolderPostcards: loadFolderPostcards,
     prepareImage: prepareImage,
+    geocode: geocode,
+    listRepoImages: listRepoImages,
+    forgetRepoImages: forgetRepoImages,
+    imageFolder: IMAGE_FOLDER,
     normalize: normalizePostcard,
     uid: uid,
     normalizeTags: normalizeTags,

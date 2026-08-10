@@ -1,0 +1,41 @@
+name: Index postcards
+
+# Commit a scan into assets/postcards/ and this rebuilds data/images.json,
+# which is what puts the card on the wall. Nothing else to do.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'assets/postcards/**'
+      - 'tools/index_postcards.py'
+      - '.github/workflows/index-postcards.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: index-postcards
+  cancel-in-progress: false
+
+jobs:
+  index:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rebuild the image index
+        run: python3 tools/index_postcards.py
+
+      - name: Commit it if it changed
+        run: |
+          if [ -z "$(git status --porcelain data/images.json)" ]; then
+            echo "No change to data/images.json."
+            exit 0
+          fi
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/images.json
+          git commit -m "Reindex postcard images"
+          git push

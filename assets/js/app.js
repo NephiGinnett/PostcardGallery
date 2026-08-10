@@ -6,6 +6,10 @@
 
   var Store = global.PostcardStore;
   var LIGHTS_KEY = 'postcardgallery:lights';
+  var ADMIN_KEY = 'postcardgallery:admin';
+
+  /* Touch screens cannot hover, so they get an explicit flip button instead. */
+  var canHover = !global.matchMedia || global.matchMedia('(hover: hover)').matches;
 
   var el = {
     gallery: document.getElementById('gallery'),
@@ -14,10 +18,26 @@
     search: document.getElementById('search'),
     sort: document.getElementById('sort'),
     tagbar: document.getElementById('tagbar'),
+    senderbar: document.getElementById('senderbar'),
+    mapView: document.getElementById('map-view'),
+    mapSvg: document.getElementById('map-svg'),
+    mapNote: document.getElementById('map-note'),
+    locateBtn: document.getElementById('locate-btn'),
+    locateStatus: document.getElementById('locate-status'),
+    picker: document.getElementById('picker'),
+    pickerGrid: document.getElementById('picker-grid'),
+    pickerStatus: document.getElementById('picker-status'),
+    pickerRefresh: document.getElementById('picker-refresh'),
+    viewWall: document.getElementById('view-wall'),
+    viewMap: document.getElementById('view-map'),
     addBtn: document.getElementById('add-btn'),
     exportBtn: document.getElementById('export-btn'),
     importBtn: document.getElementById('import-btn'),
     importFile: document.getElementById('import-file'),
+    adminBtn: document.getElementById('admin-btn'),
+    adminTools: document.getElementById('admin-tools'),
+    adminStatus: document.getElementById('admin-status'),
+    publishBtn: document.getElementById('publish-btn'),
     lightsBtn: document.getElementById('lights-btn'),
     storageMeter: document.getElementById('storage-meter'),
 
@@ -37,8 +57,12 @@
 
   var state = {
     collection: [],
+    folder: [],
     query: '',
     tag: '',
+    sender: '',
+    admin: false,
+    view: 'wall',
     sort: 'added-desc',
     visible: [],       // ids, in the order shown
     viewerIndex: -1,
@@ -48,8 +72,11 @@
 
   /* ── Helpers ───────────────────────────────────────────────────────── */
 
+  /* Three sources, in order of authority: entries written by hand in
+     postcards.json, cards discovered from the images folder, and whatever
+     this browser is holding. */
   function all() {
-    return state.collection.concat(Store.localPostcards());
+    return state.collection.concat(state.folder, Store.localPostcards());
   }
 
   function byId(id) {
@@ -98,9 +125,11 @@
   function currentList() {
     var query = state.query.trim().toLowerCase();
     var tag = state.tag;
+    var sender = state.sender;
 
     var list = all().filter(function (card) {
       if (tag && card.tags.indexOf(tag) === -1) return false;
+      if (sender && card.from !== sender) return false;
       if (query && haystack(card).indexOf(query) === -1) return false;
       return true;
     });
@@ -152,36 +181,25 @@
     article.dataset.id = card.id;
     article.dataset.face = 'front';
 
+    /* The whole card is the affordance: brush past it and it turns over,
+       click it and it goes up under the light. */
     var frame = document.createElement('div');
     frame.className = 'card__frame';
+    frame.setAttribute('role', 'button');
+    frame.tabIndex = 0;
+    frame.setAttribute('aria-label', 'View ' + card.title + ' in detail');
 
     var flipper = document.createElement('div');
     flipper.className = 'card__flipper';
     flipper.appendChild(faceNode(card, 'front'));
     flipper.appendChild(faceNode(card, 'back'));
     frame.appendChild(flipper);
-
-    var tools = document.createElement('div');
-    tools.className = 'card__tools';
-
-    var flip = document.createElement('button');
-    flip.type = 'button';
-    flip.className = 'pill';
-    flip.dataset.action = 'flip';
-    flip.textContent = card.back ? 'Flip' : 'Flip (no back)';
-    flip.setAttribute('aria-label', 'Flip ' + card.title);
-
-    var open = document.createElement('button');
-    open.type = 'button';
-    open.className = 'pill';
-    open.dataset.action = 'open';
-    open.textContent = 'View';
-    open.setAttribute('aria-label', 'View ' + card.title + ' full size');
-
-    tools.appendChild(flip);
-    tools.appendChild(open);
-    frame.appendChild(tools);
     article.appendChild(frame);
+
+    if (canHover && card.back) {
+      frame.addEventListener('mouseenter', function () { article.dataset.face = 'back'; });
+      frame.addEventListener('mouseleave', function () { article.dataset.face = 'front'; });
+    }
 
     var label = document.createElement('div');
     label.className = 'card__label';
@@ -218,40 +236,70 @@
       label.appendChild(tagWrap);
     }
 
+    /* Only one of these two is ever visible — the hint on machines with a
+       pointer, the button on touch screens, where nothing can hover. */
+    var hint = document.createElement('p');
+    hint.className = 'card__hint';
+    hint.textContent = card.back
+      ? 'Hover to flip · click for detail'
+      : 'Click for detail';
+    label.appendChild(hint);
+
+    if (card.back) {
+      var flip = document.createElement('button');
+      flip.type = 'button';
+      flip.className = 'card__flip';
+      flip.dataset.action = 'flip';
+      flip.textContent = 'Turn it over';
+      flip.setAttribute('aria-label', 'Turn over ' + card.title);
+      label.appendChild(flip);
+    }
+
     article.appendChild(label);
     return article;
   }
 
-  function renderTags() {
+  /**
+   * Draws one row of filter chips. `values` pulls the facet's values off a
+   * card, so tags (many per card) and senders (one) share the same machinery.
+   */
+  function renderFacet(bar, key, allLabel, values) {
     var counts = Object.create(null);
     all().forEach(function (card) {
-      card.tags.forEach(function (tag) { counts[tag] = (counts[tag] || 0) + 1; });
+      values(card).forEach(function (value) {
+        if (value) counts[value] = (counts[value] || 0) + 1;
+      });
     });
 
-    var tags = Object.keys(counts).sort(function (a, b) {
+    var names = Object.keys(counts).sort(function (a, b) {
       return counts[b] - counts[a] || a.localeCompare(b);
     });
 
-    el.tagbar.textContent = '';
-    if (!tags.length) {
-      el.tagbar.hidden = true;
+    bar.textContent = '';
+    if (!names.length) {
+      bar.hidden = true;
       return;
     }
 
-    tags.unshift('');
-    tags.forEach(function (tag) {
+    names.unshift('');
+    names.forEach(function (name) {
       var chip = document.createElement('button');
       chip.type = 'button';
       chip.className = 'chip';
-      chip.textContent = tag ? tag + ' (' + counts[tag] + ')' : 'Everything';
-      chip.setAttribute('aria-pressed', String(state.tag === tag));
+      chip.textContent = name ? name + ' (' + counts[name] + ')' : allLabel;
+      chip.setAttribute('aria-pressed', String(state[key] === name));
       chip.addEventListener('click', function () {
-        state.tag = state.tag === tag ? '' : tag;
+        state[key] = state[key] === name ? '' : name;
         render();
       });
-      el.tagbar.appendChild(chip);
+      bar.appendChild(chip);
     });
-    el.tagbar.hidden = false;
+    bar.hidden = false;
+  }
+
+  function renderFacets() {
+    renderFacet(el.tagbar, 'tag', 'All tags', function (card) { return card.tags; });
+    renderFacet(el.senderbar, 'sender', 'Everyone', function (card) { return [card.from]; });
   }
 
   function render() {
@@ -264,10 +312,15 @@
     el.gallery.appendChild(fragment);
 
     var total = all().length;
-    var filtering = Boolean(state.query.trim() || state.tag);
+    var filtering = Boolean(state.query.trim() || state.tag || state.sender);
+    var onMap = state.view === 'map';
 
     el.empty.hidden = total > 0;
-    el.gallery.hidden = list.length === 0;
+    document.getElementById('empty-line').textContent = state.admin
+      ? 'Hang your first postcard — you can add the front and the back.'
+      : 'Nothing has been hung here yet.';
+    el.gallery.hidden = onMap || list.length === 0;
+    el.mapView.hidden = !onMap || total === 0;
 
     if (!total) {
       el.status.textContent = '';
@@ -276,27 +329,154 @@
     } else if (filtering) {
       el.status.textContent = 'Showing ' + list.length + ' of ' + total;
     } else {
-      el.status.textContent = total + (total === 1 ? ' postcard' : ' postcards') + ' on the wall';
+      el.status.textContent = total + (total === 1 ? ' postcard' : ' postcards') +
+                              (onMap ? ' in the collection' : ' on the wall');
     }
 
-    renderTags();
+    if (onMap) renderMap(list);
+
+    renderFacets();
     el.storageMeter.textContent = Store.storageSummary();
+  }
+
+  /* ── Map ───────────────────────────────────────────────────────────── */
+
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+
+  function svgEl(name, attrs) {
+    var node = document.createElementNS(SVG_NS, name);
+    Object.keys(attrs || {}).forEach(function (key) { node.setAttribute(key, attrs[key]); });
+    return node;
+  }
+
+  function renderMap(list) {
+    var atlas = global.WorldMap;
+    if (!atlas) {
+      el.mapNote.textContent = 'The map outline could not be loaded.';
+      return;
+    }
+
+    el.mapSvg.setAttribute('viewBox', atlas.viewBox);
+
+    // Keep the <title> child; rebuild everything after it.
+    while (el.mapSvg.childNodes.length > 1) el.mapSvg.removeChild(el.mapSvg.lastChild);
+
+    var land = svgEl('g', { class: 'map__land' });
+    atlas.paths.forEach(function (d) {
+      land.appendChild(svgEl('path', { d: d, 'fill-rule': 'evenodd' }));
+    });
+    el.mapSvg.appendChild(land);
+
+    // Cards close enough together share one pin.
+    var placed = list.filter(function (card) { return card.lat !== null && card.lon !== null; });
+    var groups = Object.create(null);
+    placed.forEach(function (card) {
+      var key = card.lat.toFixed(1) + ',' + card.lon.toFixed(1);
+      if (!groups[key]) groups[key] = { lat: card.lat, lon: card.lon, cards: [] };
+      groups[key].cards.push(card);
+    });
+
+    var pins = svgEl('g', { class: 'map__pins' });
+    Object.keys(groups).forEach(function (key) {
+      var group = groups[key];
+      var x = (group.lon + 180) / 360 * atlas.width;
+      var y = (90 - group.lat) / 180 * atlas.height;
+      var many = group.cards.length > 1;
+
+      var pin = svgEl('g', {
+        class: 'map__pin',
+        transform: 'translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ')',
+        tabindex: '0',
+        role: 'button'
+      });
+
+      var names = group.cards.map(function (card) {
+        return card.title + (card.place ? ' — ' + card.place : '');
+      });
+      pin.setAttribute('aria-label', many
+        ? group.cards.length + ' postcards from ' + (group.cards[0].place || 'here')
+        : names[0]);
+
+      // A fingertip is bigger than the dot; give it something to land on.
+      pin.appendChild(svgEl('circle', { class: 'map__hit', r: 16 }));
+      pin.appendChild(svgEl('circle', { class: 'map__halo', r: many ? 11 : 9 }));
+      pin.appendChild(svgEl('circle', { class: 'map__dot', r: many ? 6 : 4.5 }));
+
+      if (many) {
+        var count = svgEl('text', { class: 'map__count', y: '2.2' });
+        count.textContent = group.cards.length;
+        pin.appendChild(count);
+      }
+
+      var tip = svgEl('title');
+      tip.textContent = names.join('\n');
+      pin.appendChild(tip);
+
+      function reveal() {
+        // Filter the wall down to this spot rather than opening one card —
+        // a pin can stand for several.
+        openViewer(group.cards[0].id, 'front');
+      }
+      pin.addEventListener('click', reveal);
+      pin.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); reveal(); }
+      });
+
+      pins.appendChild(pin);
+    });
+    el.mapSvg.appendChild(pins);
+
+    var unplaced = list.length - placed.length;
+    if (!list.length) {
+      el.mapNote.textContent = 'No postcards match that search.';
+    } else if (!placed.length) {
+      el.mapNote.textContent = 'None of these have a place yet. Open a postcard’s ' +
+        'entry and use “Find on the map”, or add lat/lon to data/postcards.json.';
+    } else {
+      el.mapNote.textContent = placed.length + (placed.length === 1 ? ' postcard' : ' postcards') +
+        ' pinned' + (unplaced ? ' · ' + unplaced + ' without a place yet' : '') +
+        ' · click a pin to open it';
+    }
+  }
+
+  function setView(view) {
+    state.view = view === 'map' ? 'map' : 'wall';
+    [el.viewWall, el.viewMap].forEach(function (button) {
+      button.setAttribute('aria-pressed', String(button.dataset.view === state.view));
+    });
+    render();
   }
 
   /* ── Gallery interactions ──────────────────────────────────────────── */
 
+  function toggleFace(article) {
+    article.dataset.face = article.dataset.face === 'front' ? 'back' : 'front';
+    var button = article.querySelector('.card__flip');
+    if (button) button.textContent = article.dataset.face === 'back' ? 'Turn it back' : 'Turn it over';
+  }
+
   el.gallery.addEventListener('click', function (event) {
-    var button = event.target.closest('[data-action]');
     var article = event.target.closest('.card');
     if (!article) return;
 
-    if (button && button.dataset.action === 'flip') {
-      article.dataset.face = article.dataset.face === 'front' ? 'back' : 'front';
+    if (event.target.closest('[data-action="flip"]')) {
+      toggleFace(article);
       return;
     }
-    if (button && button.dataset.action === 'open') {
+    // Clicking the card itself opens whichever face is currently showing.
+    if (event.target.closest('.card__frame')) {
       openViewer(article.dataset.id, article.dataset.face);
     }
+  });
+
+  el.gallery.addEventListener('keydown', function (event) {
+    if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Spacebar') return;
+
+    var frame = event.target.closest('.card__frame');
+    if (!frame) return;
+
+    event.preventDefault();
+    openViewer(frame.parentNode.dataset.id, frame.parentNode.dataset.face);
   });
 
   /* ── Viewer ────────────────────────────────────────────────────────── */
@@ -329,7 +509,7 @@
       ? 'No back image'
       : state.viewerFace === 'front' ? 'Show the back' : 'Show the front';
 
-    el.viewerDelete.hidden = card.origin !== 'local';
+    el.viewerDelete.hidden = card.origin !== 'local' || !state.admin;
     el.viewerDelete.dataset.id = card.id;
   }
 
@@ -391,24 +571,47 @@
 
   /* ── Composer ──────────────────────────────────────────────────────── */
 
-  function setFace(face, dataUrl) {
-    state.draft[face] = dataUrl;
+  /**
+   * A face holds either a path to a file committed in the repo, or an image
+   * carried in the browser as a data URL. The first costs nothing to publish;
+   * the second gets embedded in postcards.json, so the difference is worth
+   * showing on screen.
+   */
+  function setFace(face, src) {
+    state.draft[face] = src || null;
 
     var zone = el.composer.querySelector('.dropzone[data-face="' + face + '"]');
     var preview = zone.querySelector('.dropzone__preview');
     var hint = zone.querySelector('.dropzone__hint');
+    var source = zone.querySelector('.dropzone__source');
     var clear = zone.querySelector('[data-clear-face]');
+    var edit = zone.querySelector('[data-edit-face]');
+    var save = zone.querySelector('[data-save-face]');
 
-    if (dataUrl) {
-      preview.src = dataUrl;
+    if (src) {
+      var embedded = /^data:/.test(src);
+      preview.src = src;
       preview.hidden = false;
       hint.hidden = true;
       clear.hidden = false;
+      edit.hidden = false;
+      save.hidden = !embedded;
+
+      source.hidden = false;
+      source.classList.toggle('is-embedded', embedded);
+      source.textContent = embedded
+        ? 'Held in this browser — publishing will embed it. Download it and commit it to ' +
+          Store.imageFolder + '/ to keep it as a file.'
+        : src;
     } else {
       preview.removeAttribute('src');
       preview.hidden = true;
       hint.hidden = false;
       clear.hidden = true;
+      edit.hidden = true;
+      save.hidden = true;
+      source.hidden = true;
+      source.textContent = '';
       zone.querySelector('input[type="file"]').value = '';
     }
   }
@@ -439,6 +642,38 @@
     button.addEventListener('click', function () { setFace(button.dataset.clearFace, null); });
   });
 
+  el.composer.querySelectorAll('[data-save-face]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      var face = button.dataset.saveFace;
+      var src = state.draft[face];
+      if (!src || !/^data:/.test(src)) return;
+
+      var title = (document.getElementById('f-title').value || 'postcard')
+        .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'postcard';
+
+      var link = document.createElement('a');
+      link.href = src;
+      link.download = title + '-' + face + '.jpg';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    });
+  });
+
+  el.composer.querySelectorAll('[data-pick-face]').forEach(function (button) {
+    button.addEventListener('click', function () { openPicker(button.dataset.pickFace); });
+  });
+
+  el.composer.querySelectorAll('[data-edit-face]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      var face = button.dataset.editFace;
+      if (!state.draft[face] || !global.PostcardEditor) return;
+
+      global.PostcardEditor.open(state.draft[face], face === 'front' ? 'the front' : 'the back')
+        .then(function (edited) { if (edited) setFace(face, edited); });
+    });
+  });
+
   el.composer.querySelectorAll('.dropzone').forEach(function (zone) {
     ['dragenter', 'dragover'].forEach(function (type) {
       zone.addEventListener(type, function (event) {
@@ -456,11 +691,106 @@
     });
   });
 
+  /* ── Choosing an image already committed to the repo ───────────────── */
+
+  var pickerFace = 'front';
+
+  function pickerSay(message) {
+    el.pickerStatus.textContent = message || '';
+    el.pickerStatus.hidden = !message;
+  }
+
+  function fillPicker() {
+    el.pickerGrid.textContent = '';
+    pickerSay('Looking in ' + Store.imageFolder + '/…');
+
+    Store.listRepoImages()
+      .then(function (images) {
+        if (!images.length) {
+          pickerSay('Nothing in ' + Store.imageFolder + '/ yet. Add your scans there on GitHub ' +
+                    'and commit, then press Refresh.');
+          return;
+        }
+
+        pickerSay(images.length + (images.length === 1 ? ' image' : ' images') + ' in the folder');
+
+        images.forEach(function (image) {
+          var choice = document.createElement('button');
+          choice.type = 'button';
+          choice.className = 'picker__item';
+          choice.setAttribute('aria-label', 'Use ' + image.name);
+
+          var thumb = document.createElement('img');
+          thumb.src = image.path;
+          thumb.alt = '';
+          thumb.loading = 'lazy';
+
+          var name = document.createElement('span');
+          name.className = 'picker__name';
+          name.textContent = image.name;
+
+          choice.appendChild(thumb);
+          choice.appendChild(name);
+          choice.addEventListener('click', function () {
+            setFace(pickerFace, image.path);
+            el.picker.close();
+          });
+
+          el.pickerGrid.appendChild(choice);
+        });
+      })
+      .catch(function (err) { pickerSay(err.message); });
+  }
+
+  function openPicker(face) {
+    pickerFace = face;
+    document.getElementById('picker-title').textContent =
+      'Choose ' + (face === 'front' ? 'the front' : 'the back') + ' from the repo';
+
+    if (typeof el.picker.showModal === 'function') el.picker.showModal();
+    else el.picker.setAttribute('open', '');
+
+    fillPicker();
+  }
+
+  el.picker.addEventListener('click', function (event) {
+    if (event.target.closest('[data-picker-close]')) el.picker.close();
+  });
+
+  el.pickerRefresh.addEventListener('click', function () {
+    Store.forgetRepoImages();
+    fillPicker();
+  });
+
+  /* Place lookup — deliberately a button press, never automatic, because it
+     is the only thing here that leaves the browser. */
+  el.locateBtn.addEventListener('click', function () {
+    var place = document.getElementById('f-place').value;
+
+    el.locateBtn.disabled = true;
+    el.locateStatus.textContent = 'Looking…';
+    el.locateStatus.classList.remove('is-error');
+
+    Store.geocode(place)
+      .then(function (hit) {
+        document.getElementById('f-lat').value = hit.lat;
+        document.getElementById('f-lon').value = hit.lon;
+        el.locateStatus.textContent = 'Found ' + hit.label.split(',').slice(0, 3).join(', ');
+      })
+      .catch(function (err) {
+        el.locateStatus.textContent = err.message;
+        el.locateStatus.classList.add('is-error');
+      })
+      .then(function () { el.locateBtn.disabled = false; });
+  });
+
   function openComposer() {
     el.composerForm.reset();
     setFace('front', null);
     setFace('back', null);
     showComposerError('');
+    el.locateStatus.textContent = '';
+    el.locateStatus.classList.remove('is-error');
     if (typeof el.composer.showModal === 'function') el.composer.showModal();
     else el.composer.setAttribute('open', '');
     setTimeout(function () { document.getElementById('f-title').focus(); }, 60);
@@ -482,7 +812,7 @@
     var title = String(data.get('title') || '').trim();
 
     if (!state.draft.front) {
-      showComposerError('A front image is required — that is the picture side.');
+      showComposerError('A front image is required — choose a file, or pick one from the repo.');
       return;
     }
     if (!title) {
@@ -498,6 +828,8 @@
       to: data.get('to'),
       note: data.get('note'),
       tags: data.get('tags'),
+      lat: data.get('lat'),
+      lon: data.get('lon'),
       front: { src: state.draft.front, alt: title },
       back: state.draft.back ? { src: state.draft.back, alt: 'The back of ' + title } : null
     });
@@ -563,6 +895,85 @@
     el.importFile.value = '';
   });
 
+  /* ── Curator's tools ───────────────────────────────────────────────── */
+
+  /**
+   * Admin mode only decides which controls are on screen. It is not a lock,
+   * and it does not need to be: this is a static site, so nothing a visitor
+   * does in their own browser can reach the published collection. Hiding the
+   * tools keeps the gallery looking like a gallery rather than a submission
+   * form.
+   */
+  function applyAdmin(on) {
+    state.admin = Boolean(on);
+
+    el.adminBtn.setAttribute('aria-pressed', String(state.admin));
+    el.adminTools.hidden = !state.admin;
+    el.addBtn.hidden = !state.admin;
+    el.adminStatus.textContent = '';
+
+    document.querySelectorAll('[data-add]').forEach(function (button) {
+      button.hidden = !state.admin;
+    });
+
+    try { global.localStorage.setItem(ADMIN_KEY, state.admin ? 'on' : 'off'); } catch (err) { /* fine */ }
+
+    if (el.viewer.open) showViewer();
+    render();
+  }
+
+  el.adminBtn.addEventListener('click', function () { applyAdmin(!state.admin); });
+
+  function adminSay(message) {
+    el.adminStatus.textContent = message || '';
+  }
+
+  /* The entries, ready to paste into data/postcards.json — the way a card
+     stops living in one browser and becomes part of the published site. */
+  el.publishBtn.addEventListener('click', function () {
+    var cards = Store.localPostcards();
+    if (!cards.length) {
+      adminSay('Nothing added in this browser yet.');
+      return;
+    }
+
+    var entries = cards.map(function (card) {
+      var entry = {
+        id: card.id,
+        title: card.title,
+        place: card.place,
+        date: card.date,
+        from: card.from,
+        to: card.to,
+        note: card.note,
+        tags: card.tags,
+        added: card.added,
+        front: card.front
+      };
+      if (card.lat !== null && card.lon !== null) {
+        entry.lat = card.lat;
+        entry.lon = card.lon;
+      }
+      if (card.back) entry.back = card.back;
+      return entry;
+    });
+
+    var text = JSON.stringify(entries, null, 2).replace(/^\[\n|\n\]$/g, '').replace(/^ {2}/gm, '    ');
+
+    function done() {
+      adminSay(cards.length + (cards.length === 1 ? ' entry' : ' entries') +
+               ' copied — paste into the "postcards" list in data/postcards.json, then commit.');
+    }
+
+    if (global.navigator.clipboard && global.navigator.clipboard.writeText) {
+      global.navigator.clipboard.writeText(text).then(done, function () {
+        adminSay('Could not reach the clipboard. Use "Back up to a file" instead.');
+      });
+    } else {
+      adminSay('Could not reach the clipboard. Use "Back up to a file" instead.');
+    }
+  });
+
   /* ── Gallery lights ────────────────────────────────────────────────── */
 
   function applyLights(mode) {
@@ -593,16 +1004,35 @@
     render();
   });
 
+  [el.viewWall, el.viewMap].forEach(function (button) {
+    button.addEventListener('click', function () { setView(button.dataset.view); });
+  });
+
   /* ── Boot ──────────────────────────────────────────────────────────── */
 
   var saved = 'bright';
-  try { saved = global.localStorage.getItem(LIGHTS_KEY) || 'bright'; } catch (err) { /* fine */ }
+  var admin = 'off';
+  try {
+    saved = global.localStorage.getItem(LIGHTS_KEY) || 'bright';
+    admin = global.localStorage.getItem(ADMIN_KEY) || 'off';
+  } catch (err) { /* fine */ }
+
+  // ?admin gets the tools back if the flag was ever lost.
+  if (/[?&#]admin\b/.test(global.location.search + global.location.hash)) admin = 'on';
+
   applyLights(saved);
+  applyAdmin(admin === 'on');
 
-  render();
-
-  Store.loadCollection().then(function (cards) {
-    state.collection = cards;
-    render();
-  });
+  Store.loadCollection()
+    .then(function (cards) {
+      state.collection = cards;
+      render();
+      // The folder index is read second so hand-written entries can claim
+      // their images before anything is inferred from a filename.
+      return Store.loadFolderPostcards(cards);
+    })
+    .then(function (cards) {
+      state.folder = cards;
+      render();
+    });
 })(window);
