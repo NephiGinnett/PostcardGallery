@@ -29,9 +29,32 @@ The first build takes a minute or two. After that the gallery is at
 
 ## Adding postcards
 
-There are two ways, and they do different things.
+The intended way round is: **commit your scans first, then catalogue them on the site.**
 
-### 1. From the site itself (private to you)
+1. On GitHub, open [`assets/postcards/`][folder], press **Add file → Upload files**, drag your
+   scans in, and commit. (Or `git add` them locally and push.)
+2. On the site, press **Admin**, then **Add a postcard**.
+3. For each face press **From the repo** and pick the scan from the thumbnail grid.
+4. Fill in the title, place, date, sender and message, and save.
+5. Press **Copy for publishing**, paste into `data/postcards.json`, commit.
+
+Done this way the postcard *points at* the committed file, so its entry is a few hundred bytes of
+plain JSON that stays readable in a diff. You can also choose a file straight from your computer —
+handy for cropping something before you commit it — but that image is then carried inside the
+browser and gets embedded in `postcards.json` when published, which bloats the file. The composer
+says which of the two you have, and offers **Download** so you can save a cropped image, commit it,
+and point at it instead.
+
+[folder]: https://github.com/NephiGinnett/PostcardGallery/tree/main/assets/postcards
+
+The folder listing comes from GitHub's public API, read anonymously — no token, and no setup on a
+fork, since the owner and repo are read off the `github.io` address. Anonymous callers get 60
+requests an hour, which is plenty for picking pictures; the list is cached until you press
+**Refresh**. Newly committed files appear once Pages has finished rebuilding, usually a minute.
+
+There are two places a postcard can live, and they do different things.
+
+### In your browser (private to you)
 
 Press **Admin** in the top-right corner first — the authoring tools are hidden by default, so
 visitors see a gallery rather than a submission form. The setting is remembered; `?admin` in the
@@ -74,7 +97,7 @@ it. Hiding the tools behind **Admin** is about keeping the gallery looking like 
 not a lock, and does not need to be. The only way a card becomes public is you committing it to
 `data/postcards.json`.
 
-### 2. Committed to the repo (visible to everyone)
+### Committed to the repo (visible to everyone)
 
 1. Put the image files in `assets/postcards/`.
 2. Add an entry to `data/postcards.json`:
@@ -117,10 +140,14 @@ runtime. It is deliberately coarse; this is a pin map, not an atlas. Regenerate 
 `tools/genmap.py` if you ever want it finer or coarser.
 
 To place a card, either type coordinates directly, or press **Find on the map** in the composer.
-That button is the one thing in this whole site that talks to an outside server: it sends the place
-text you typed to [OpenStreetMap's Nominatim][nominatim] and stores the coordinates that come back.
-It only ever runs when you press it, and once a card has coordinates the map never needs the
-network again. If the lookup is unreachable or blocked, it says so and you can type the numbers in.
+That sends the place text you typed to [OpenStreetMap's Nominatim][nominatim] and stores the
+coordinates that come back. It only ever runs when you press it, and once a card has coordinates
+the map never needs the network again. If the lookup is unreachable or blocked, it says so and you
+can type the numbers in.
+
+Along with listing `assets/postcards/`, this is one of only two requests the site ever makes to an
+outside server. Both happen behind the **Admin** toggle, only on a button press, and only ever send
+what you typed. A visitor just looking at the gallery causes neither.
 
 [ne]: https://www.naturalearthdata.com/
 [nominatim]: https://nominatim.org/

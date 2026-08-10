@@ -646,6 +646,69 @@ dialog::backdrop { background: rgba(35, 30, 24, .45); backdrop-filter: blur(3px)
 .dropzone__preview { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 
 .dropzone__actions { display: flex; gap: .4rem; flex-wrap: wrap; margin: 0; }
+
+.dropzone__source {
+  margin: 0;
+  font-size: .7rem;
+  line-height: 1.45;
+  color: var(--ink-faint);
+  word-break: break-all;
+}
+.dropzone__source.is-embedded { color: var(--brass); word-break: normal; }
+
+/* ── Picking an image out of the repository ───────────────────────────── */
+
+.picker__lead {
+  margin: 0 0 .75rem;
+  font-size: .84rem;
+  color: var(--ink-soft);
+  max-width: 70ch;
+}
+.picker__lead code {
+  background: var(--brass-tint);
+  padding: .1em .4em;
+  border-radius: 3px;
+  font-size: .9em;
+}
+
+.picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: .9rem;
+  margin-top: 1rem;
+}
+
+.picker__item {
+  font: inherit;
+  display: flex;
+  flex-direction: column;
+  gap: .4rem;
+  padding: .5rem;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  background: var(--wall);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+.picker__item:hover {
+  border-color: var(--brass);
+  box-shadow: var(--shadow-sm);
+  transform: translateY(-2px);
+}
+.picker__item img {
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  border-radius: 2px;
+  background: var(--wall-deep);
+}
+.picker__name {
+  font-size: .7rem;
+  color: var(--ink-soft);
+  word-break: break-all;
+  line-height: 1.35;
+}
 .field__row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin-top: .35rem; }
 .field__row input { flex: 1 1 7rem; }
 .field--coords label em { font-style: normal; text-transform: none; letter-spacing: .02em; }

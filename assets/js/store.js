@@ -13,6 +13,12 @@
   var STORAGE_KEY = 'postcardgallery:v1';
   var COLLECTION_URL = 'data/postcards.json';
 
+  /* Where committed postcard images live, and which repository to ask about
+     them. On a *.github.io address both are read off the URL, so a fork needs
+     no edit; this is the fallback for local work and custom domains. */
+  var IMAGE_FOLDER = 'assets/postcards';
+  var DEFAULT_REPO = { owner: 'NephiGinnett', repo: 'PostcardGallery' };
+
   /* Images are downscaled before they go anywhere near localStorage — a phone
      photo is several megabytes and the whole origin only gets about five. */
   var MAX_EDGE = 1600;
@@ -144,6 +150,74 @@
       });
   }
 
+  /* ── Images already committed to the repository ────────────────────── */
+
+  var repoImageCache = null;
+
+  function repoTarget() {
+    var pages = /^([^.]+)\.github\.io$/i.exec(global.location.hostname);
+    if (!pages) return DEFAULT_REPO;
+
+    var first = global.location.pathname.split('/').filter(Boolean)[0];
+    return {
+      owner: pages[1],
+      // A user site lives at the root; a project site is under /<repo>/.
+      repo: first && !/\.html?$/i.test(first) ? first : pages[1] + '.github.io'
+    };
+  }
+
+  /**
+   * Lists the images sitting in assets/postcards/ on the repository's default
+   * branch, using GitHub's public API. No token: the repository is public, so
+   * this is an anonymous read, and anonymous callers get 60 an hour — ample
+   * for picking a picture now and then. The answer is cached for the session.
+   */
+  function listRepoImages() {
+    if (repoImageCache) return Promise.resolve(repoImageCache);
+    if (!global.fetch) return Promise.reject(new Error('This browser cannot list the folder.'));
+
+    var target = repoTarget();
+    var url = 'https://api.github.com/repos/' + target.owner + '/' + target.repo +
+              '/contents/' + IMAGE_FOLDER;
+
+    return global.fetch(url, { headers: { 'Accept': 'application/vnd.github+json' } })
+      .then(function (res) {
+        if (res.status === 404) {
+          throw new Error('No ' + IMAGE_FOLDER + '/ folder in ' + target.owner + '/' +
+                          target.repo + ' yet. Add your scans there and commit.');
+        }
+        if (res.status === 403) {
+          throw new Error('GitHub is rate-limiting this address. Try again in a few minutes.');
+        }
+        if (!res.ok) throw new Error('GitHub answered ' + res.status + '.');
+        return res.json();
+      })
+      .then(function (entries) {
+        if (!Array.isArray(entries)) throw new Error('That path is not a folder.');
+
+        var images = entries
+          .filter(function (entry) {
+            return entry && entry.type === 'file' &&
+                   /\.(jpe?g|png|gif|webp|avif|svg)$/i.test(entry.name);
+          })
+          .map(function (entry) {
+            return { name: entry.name, path: entry.path, size: entry.size || 0 };
+          })
+          .sort(function (a, b) { return a.name.localeCompare(b.name); });
+
+        repoImageCache = images;
+        return images;
+      })
+      .catch(function (err) {
+        var message = err && err.message;
+        throw new Error(!message || /Failed to fetch|NetworkError/i.test(message)
+          ? 'Could not reach GitHub to list the folder.'
+          : message);
+      });
+  }
+
+  function forgetRepoImages() { repoImageCache = null; }
+
   /* ── Placing a postcard on the map ─────────────────────────────────── */
 
   /**
@@ -263,6 +337,9 @@
     loadCollection: loadCollection,
     prepareImage: prepareImage,
     geocode: geocode,
+    listRepoImages: listRepoImages,
+    forgetRepoImages: forgetRepoImages,
+    imageFolder: IMAGE_FOLDER,
     normalize: normalizePostcard,
     uid: uid,
     normalizeTags: normalizeTags,

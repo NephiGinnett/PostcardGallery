@@ -24,6 +24,10 @@
     mapNote: document.getElementById('map-note'),
     locateBtn: document.getElementById('locate-btn'),
     locateStatus: document.getElementById('locate-status'),
+    picker: document.getElementById('picker'),
+    pickerGrid: document.getElementById('picker-grid'),
+    pickerStatus: document.getElementById('picker-status'),
+    pickerRefresh: document.getElementById('picker-refresh'),
     viewWall: document.getElementById('view-wall'),
     viewMap: document.getElementById('view-map'),
     addBtn: document.getElementById('add-btn'),
@@ -563,27 +567,47 @@
 
   /* ── Composer ──────────────────────────────────────────────────────── */
 
-  function setFace(face, dataUrl) {
-    state.draft[face] = dataUrl;
+  /**
+   * A face holds either a path to a file committed in the repo, or an image
+   * carried in the browser as a data URL. The first costs nothing to publish;
+   * the second gets embedded in postcards.json, so the difference is worth
+   * showing on screen.
+   */
+  function setFace(face, src) {
+    state.draft[face] = src || null;
 
     var zone = el.composer.querySelector('.dropzone[data-face="' + face + '"]');
     var preview = zone.querySelector('.dropzone__preview');
     var hint = zone.querySelector('.dropzone__hint');
+    var source = zone.querySelector('.dropzone__source');
     var clear = zone.querySelector('[data-clear-face]');
     var edit = zone.querySelector('[data-edit-face]');
+    var save = zone.querySelector('[data-save-face]');
 
-    if (dataUrl) {
-      preview.src = dataUrl;
+    if (src) {
+      var embedded = /^data:/.test(src);
+      preview.src = src;
       preview.hidden = false;
       hint.hidden = true;
       clear.hidden = false;
       edit.hidden = false;
+      save.hidden = !embedded;
+
+      source.hidden = false;
+      source.classList.toggle('is-embedded', embedded);
+      source.textContent = embedded
+        ? 'Held in this browser — publishing will embed it. Download it and commit it to ' +
+          Store.imageFolder + '/ to keep it as a file.'
+        : src;
     } else {
       preview.removeAttribute('src');
       preview.hidden = true;
       hint.hidden = false;
       clear.hidden = true;
       edit.hidden = true;
+      save.hidden = true;
+      source.hidden = true;
+      source.textContent = '';
       zone.querySelector('input[type="file"]').value = '';
     }
   }
@@ -614,6 +638,28 @@
     button.addEventListener('click', function () { setFace(button.dataset.clearFace, null); });
   });
 
+  el.composer.querySelectorAll('[data-save-face]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      var face = button.dataset.saveFace;
+      var src = state.draft[face];
+      if (!src || !/^data:/.test(src)) return;
+
+      var title = (document.getElementById('f-title').value || 'postcard')
+        .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'postcard';
+
+      var link = document.createElement('a');
+      link.href = src;
+      link.download = title + '-' + face + '.jpg';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    });
+  });
+
+  el.composer.querySelectorAll('[data-pick-face]').forEach(function (button) {
+    button.addEventListener('click', function () { openPicker(button.dataset.pickFace); });
+  });
+
   el.composer.querySelectorAll('[data-edit-face]').forEach(function (button) {
     button.addEventListener('click', function () {
       var face = button.dataset.editFace;
@@ -639,6 +685,77 @@
       var file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
       acceptFile(zone.dataset.face, file);
     });
+  });
+
+  /* ── Choosing an image already committed to the repo ───────────────── */
+
+  var pickerFace = 'front';
+
+  function pickerSay(message) {
+    el.pickerStatus.textContent = message || '';
+    el.pickerStatus.hidden = !message;
+  }
+
+  function fillPicker() {
+    el.pickerGrid.textContent = '';
+    pickerSay('Looking in ' + Store.imageFolder + '/…');
+
+    Store.listRepoImages()
+      .then(function (images) {
+        if (!images.length) {
+          pickerSay('Nothing in ' + Store.imageFolder + '/ yet. Add your scans there on GitHub ' +
+                    'and commit, then press Refresh.');
+          return;
+        }
+
+        pickerSay(images.length + (images.length === 1 ? ' image' : ' images') + ' in the folder');
+
+        images.forEach(function (image) {
+          var choice = document.createElement('button');
+          choice.type = 'button';
+          choice.className = 'picker__item';
+          choice.setAttribute('aria-label', 'Use ' + image.name);
+
+          var thumb = document.createElement('img');
+          thumb.src = image.path;
+          thumb.alt = '';
+          thumb.loading = 'lazy';
+
+          var name = document.createElement('span');
+          name.className = 'picker__name';
+          name.textContent = image.name;
+
+          choice.appendChild(thumb);
+          choice.appendChild(name);
+          choice.addEventListener('click', function () {
+            setFace(pickerFace, image.path);
+            el.picker.close();
+          });
+
+          el.pickerGrid.appendChild(choice);
+        });
+      })
+      .catch(function (err) { pickerSay(err.message); });
+  }
+
+  function openPicker(face) {
+    pickerFace = face;
+    document.getElementById('picker-title').textContent =
+      'Choose ' + (face === 'front' ? 'the front' : 'the back') + ' from the repo';
+
+    if (typeof el.picker.showModal === 'function') el.picker.showModal();
+    else el.picker.setAttribute('open', '');
+
+    fillPicker();
+  }
+
+  el.picker.addEventListener('click', function (event) {
+    if (event.target.closest('[data-picker-close]')) el.picker.close();
+  });
+
+  el.pickerRefresh.addEventListener('click', function () {
+    Store.forgetRepoImages();
+    fillPicker();
   });
 
   /* Place lookup — deliberately a button press, never automatic, because it
@@ -691,7 +808,7 @@
     var title = String(data.get('title') || '').trim();
 
     if (!state.draft.front) {
-      showComposerError('A front image is required — that is the picture side.');
+      showComposerError('A front image is required — choose a file, or pick one from the repo.');
       return;
     }
     if (!title) {

@@ -132,9 +132,12 @@
           </label>
           <input id="front-file" type="file" accept="image/*" class="sr-only" data-face-input="front">
           <p class="dropzone__actions">
+            <button type="button" class="btn btn--quiet btn--tiny" data-pick-face="front">From the repo</button>
             <button type="button" class="btn btn--quiet btn--tiny" data-edit-face="front" hidden>Straighten &amp; crop</button>
+            <button type="button" class="btn btn--quiet btn--tiny" data-save-face="front" hidden>Download</button>
             <button type="button" class="btn btn--quiet btn--tiny" data-clear-face="front" hidden>Remove</button>
           </p>
+          <p class="dropzone__source" data-source="front" hidden></p>
         </div>
 
         <div class="dropzone" data-face="back">
@@ -148,9 +151,12 @@
           </label>
           <input id="back-file" type="file" accept="image/*" class="sr-only" data-face-input="back">
           <p class="dropzone__actions">
+            <button type="button" class="btn btn--quiet btn--tiny" data-pick-face="back">From the repo</button>
             <button type="button" class="btn btn--quiet btn--tiny" data-edit-face="back" hidden>Straighten &amp; crop</button>
+            <button type="button" class="btn btn--quiet btn--tiny" data-save-face="back" hidden>Download</button>
             <button type="button" class="btn btn--quiet btn--tiny" data-clear-face="back" hidden>Remove</button>
           </p>
+          <p class="dropzone__source" data-source="back" hidden></p>
         </div>
       </div>
 
@@ -226,6 +232,31 @@
       </figcaption>
     </figure>
     <button type="button" class="viewer__nav viewer__nav--next" data-step="1" aria-label="Next postcard">&#8250;</button>
+  </div>
+</dialog>
+
+<!-- ── Pick an image already in the repository ──────────────────────── -->
+<dialog id="picker" class="sheet" aria-labelledby="picker-title">
+  <div class="sheet__body">
+    <header class="sheet__head">
+      <h2 id="picker-title">Choose from the repo</h2>
+      <button type="button" class="icon-btn" data-picker-close aria-label="Close">&times;</button>
+    </header>
+
+    <div class="sheet__scroll">
+      <p class="picker__lead">
+        Images committed to <code>assets/postcards/</code>. Drop your scans
+        there on GitHub, commit, and they show up here &mdash; the postcard then points at the
+        file instead of carrying a copy of it.
+      </p>
+      <p id="picker-status" class="hint" role="status" aria-live="polite"></p>
+      <div id="picker-grid" class="picker"></div>
+    </div>
+
+    <footer class="sheet__foot">
+      <button type="button" class="btn btn--quiet" id="picker-refresh">Refresh</button>
+      <button type="button" class="btn btn--quiet" data-picker-close>Cancel</button>
+    </footer>
   </div>
 </dialog>
 
