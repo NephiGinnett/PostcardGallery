@@ -150,6 +150,112 @@
       });
   }
 
+  /* ── Postcards discovered from the images folder ───────────────────── */
+
+  var INDEX_URL = 'data/images.json';
+
+  var FACE_SUFFIX = /[-_](front|back)$/i;
+  var DATE_PREFIX = /^(\d{4}(?:-\d{2}(?:-\d{2})?)?)[-_]+(?=.)/;
+
+  function titleFromSlug(slug) {
+    var words = slug.replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!words) return 'Untitled postcard';
+
+    return words.split(' ').map(function (word) {
+      return word.charAt(0).toUpperCase() + word.slice(1);
+    }).join(' ');
+  }
+
+  /**
+   * Turns a list of filenames into postcards.
+   *
+   *   1998-07-14-cannon-beach-front.jpg  ┐  one card, both faces, dated
+   *   1998-07-14-cannon-beach-back.jpg   ┘
+   *   paris.jpg                             one card, front only
+   *
+   * A leading date is lifted out of the name and the rest becomes the title.
+   * Images already spoken for by data/postcards.json are skipped, so a
+   * hand-written entry always beats the guess made from a filename.
+   */
+  function postcardsFromIndex(names, folder, stamp, taken) {
+    var groups = [];
+    var byKey = Object.create(null);
+
+    names.forEach(function (name) {
+      var stem = String(name).replace(/\.[^.]+$/, '');
+      var faceMatch = FACE_SUFFIX.exec(stem);
+      var face = faceMatch ? faceMatch[1].toLowerCase() : 'front';
+      var key = faceMatch ? stem.slice(0, faceMatch.index) : stem;
+
+      if (!byKey[key]) {
+        byKey[key] = { key: key, front: null, back: null };
+        groups.push(byKey[key]);
+      }
+      // An explicit -front wins over a bare filename for the same card.
+      if (face === 'back') byKey[key].back = byKey[key].back || name;
+      else if (!byKey[key].front || faceMatch) byKey[key].front = name;
+    });
+
+    return groups.map(function (group) {
+      if (!group.front) return null;
+
+      var src = folder + '/' + group.front;
+      if (taken[src]) return null;
+
+      var slug = group.key;
+      var date = '';
+      var dated = DATE_PREFIX.exec(slug);
+      if (dated) {
+        date = dated[1];
+        slug = slug.slice(dated[0].length);
+      }
+
+      var title = titleFromSlug(slug);
+      return normalizePostcard({
+        id: 'folder:' + group.key,
+        title: title,
+        date: date,
+        added: stamp,
+        front: { src: src, alt: title },
+        back: group.back ? { src: folder + '/' + group.back, alt: 'The back of ' + title } : null
+      }, 'folder');
+    }).filter(Boolean);
+  }
+
+  /**
+   * @param {object[]} known  postcards already described by hand, whose images
+   *                          should not be listed a second time
+   */
+  function loadFolderPostcards(known) {
+    if (!global.fetch) return Promise.resolve([]);
+
+    var taken = Object.create(null);
+    (known || []).forEach(function (card) {
+      if (card.front && card.front.src) taken[card.front.src] = true;
+      if (card.back && card.back.src) taken[card.back.src] = true;
+    });
+
+    return global.fetch(INDEX_URL, { cache: 'no-cache' })
+      .then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
+      .then(function (data) {
+        if (!data || !Array.isArray(data.images)) return [];
+        return postcardsFromIndex(
+          data.images,
+          str(data.folder) || IMAGE_FOLDER,
+          str(data.generated) || new Date(0).toISOString(),
+          taken
+        );
+      })
+      .catch(function (err) {
+        // No index yet, or unreadable. The curated collection still stands.
+        console.info('No folder index loaded (' + err.message + ').');
+        return [];
+      });
+  }
+
   /* ── Images already committed to the repository ────────────────────── */
 
   var repoImageCache = null;
@@ -335,6 +441,7 @@
     STORAGE_KEY: STORAGE_KEY,
 
     loadCollection: loadCollection,
+    loadFolderPostcards: loadFolderPostcards,
     prepareImage: prepareImage,
     geocode: geocode,
     listRepoImages: listRepoImages,

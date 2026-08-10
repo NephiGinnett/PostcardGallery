@@ -29,32 +29,56 @@ The first build takes a minute or two. After that the gallery is at
 
 ## Adding postcards
 
-The intended way round is: **commit your scans first, then catalogue them on the site.**
+**Commit the scans. That is the whole job.**
 
 1. On GitHub, open [`assets/postcards/`][folder], press **Add file → Upload files**, drag your
-   scans in, and commit. (Or `git add` them locally and push.)
-2. On the site, press **Admin**, then **Add a postcard**.
-3. For each face press **From the repo** and pick the scan from the thumbnail grid.
-4. Fill in the title, place, date, sender and message, and save.
-5. Press **Copy for publishing**, paste into `data/postcards.json`, commit.
+   scans in, and commit. (Or `git add` them and push.)
+2. Wait about a minute.
+3. They are on the wall, for everyone.
 
-Done this way the postcard *points at* the committed file, so its entry is a few hundred bytes of
-plain JSON that stays readable in a diff. You can also choose a file straight from your computer —
-handy for cropping something before you commit it — but that image is then carried inside the
-browser and gets embedded in `postcards.json` when published, which bloats the file. The composer
-says which of the two you have, and offers **Download** so you can save a cropped image, commit it,
-and point at it instead.
+A GitHub Action watches that folder. When it sees new files it rewrites `data/images.json`, the
+site reads that list, and each image becomes a postcard. Nothing to paste, no JSON to hand-edit,
+and no token anywhere.
 
 [folder]: https://github.com/NephiGinnett/PostcardGallery/tree/main/assets/postcards
 
-The folder listing comes from GitHub's public API, read anonymously — no token, and no setup on a
-fork, since the owner and repo are read off the `github.io` address. Anonymous callers get 60
-requests an hour, which is plenty for picking pictures; the list is cached until you press
-**Refresh**. Newly committed files appear once Pages has finished rebuilding, usually a minute.
+### Naming the files
 
-There are two places a postcard can live, and they do different things.
+The filename is the only thing the site has to go on, so it reads a little meaning out of it:
 
-### In your browser (private to you)
+| Files in `assets/postcards/` | What appears |
+| --- | --- |
+| `1998-07-14-cannon-beach-front.jpg`<br>`1998-07-14-cannon-beach-back.jpg` | One card titled **Cannon Beach**, dated 14 July 1998, that turns over |
+| `2014-05-grindelwald-valley.jpg` | **Grindelwald Valley**, dated May 2014, front only |
+| `paris.jpg` | **Paris**, no date, front only |
+
+A `-front` / `-back` pair becomes the two faces of one card. A leading `YYYY`, `YYYY-MM` or
+`YYYY-MM-DD` is read as the postmark date. Dashes and underscores become spaces. Non-images are
+ignored, so a `README.md` in the folder is harmless.
+
+That is as much as a filename can carry. For a place, a sender, the message, tags, or a pin on the
+map, give the card a proper entry — see [below](#giving-a-card-a-proper-entry).
+
+### One-time setup
+
+The Action needs permission to commit the index it generates. Once, at
+**[Settings → Actions → General][actions]**, under *Workflow permissions*, choose
+**Read and write permissions** and save. Without it the workflow runs and fails at the final push.
+
+[actions]: https://github.com/NephiGinnett/PostcardGallery/settings/actions
+
+### Giving a card a proper entry
+
+Filenames cannot express everything. When you want a real title, the place, who sent it, the
+message, tags, or a pin on the map, add an entry to `data/postcards.json` pointing at the same
+file. **A hand-written entry always wins** — the image stops being auto-listed and your version
+takes over, so nothing appears twice.
+
+The composer builds those entries for you: press **Admin**, **Add a postcard**, then **From the
+repo** to pick the committed scan, fill in the details, and **Copy for publishing** to get the JSON
+to paste. You can also skip the site and write the entry by hand.
+
+### Adding one from your own browser
 
 Press **Admin** in the top-right corner first — the authoring tools are hidden by default, so
 visitors see a gallery rather than a submission form. The setting is remembered; `?admin` in the
@@ -156,18 +180,23 @@ what you typed. A visitor just looking at the gallery causes neither.
 ## What's in here
 
 ```
-index.html              the gallery
-404.html                a matching not-found page
-.nojekyll               tells Pages to serve the files as-is
-data/postcards.json     the published collection
-assets/css/style.css    the museum: warm plaster walls, white mats, brass labels
-assets/js/store.js      loading, saving, image downscaling, import/export, place lookup
-assets/js/editor.js     straighten, crop, and find the card against its backing
-assets/js/worldmap.js   generated world outline for the map tab
-assets/js/app.js        rendering, filtering, the map, the composer and the viewer
-assets/postcards/       your own postcard images
-assets/samples/         the three demo cards
-tools/genmap.py         regenerates worldmap.js from Natural Earth data
+index.html                 the gallery
+404.html                   a matching not-found page
+.nojekyll                  tells Pages to serve the files as-is
+
+assets/postcards/          your scans — drop them here, that is the whole workflow
+data/images.json           generated index of that folder; what puts cards on the wall
+data/postcards.json        hand-written entries, for cards needing more than a filename
+.github/workflows/         the Action that regenerates the index on every push
+
+assets/css/style.css       the museum: warm plaster walls, white mats, brass labels
+assets/js/store.js         loading, saving, downscaling, folder index, place lookup
+assets/js/editor.js        straighten, crop, and find the card against its backing
+assets/js/worldmap.js      generated world outline for the map tab
+assets/js/app.js           rendering, filtering, the map, the composer and the viewer
+assets/samples/            the three demo cards
+tools/index_postcards.py   rebuilds data/images.json (run by the Action)
+tools/genmap.py            regenerates worldmap.js from Natural Earth data
 ```
 
 ## Running it locally

@@ -57,6 +57,7 @@
 
   var state = {
     collection: [],
+    folder: [],
     query: '',
     tag: '',
     sender: '',
@@ -71,8 +72,11 @@
 
   /* ── Helpers ───────────────────────────────────────────────────────── */
 
+  /* Three sources, in order of authority: entries written by hand in
+     postcards.json, cards discovered from the images folder, and whatever
+     this browser is holding. */
   function all() {
-    return state.collection.concat(Store.localPostcards());
+    return state.collection.concat(state.folder, Store.localPostcards());
   }
 
   function byId(id) {
@@ -1019,8 +1023,16 @@
   applyLights(saved);
   applyAdmin(admin === 'on');
 
-  Store.loadCollection().then(function (cards) {
-    state.collection = cards;
-    render();
-  });
+  Store.loadCollection()
+    .then(function (cards) {
+      state.collection = cards;
+      render();
+      // The folder index is read second so hand-written entries can claim
+      // their images before anything is inferred from a filename.
+      return Store.loadFolderPostcards(cards);
+    })
+    .then(function (cards) {
+      state.folder = cards;
+      render();
+    });
 })(window);
