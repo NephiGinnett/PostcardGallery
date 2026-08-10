@@ -46,17 +46,34 @@
       <button id="view-map" class="segmented__btn" type="button" aria-pressed="false" data-view="map">Map</button>
     </div>
 
-    <button id="add-btn" class="btn btn--primary" type="button">
+    <button id="add-btn" class="btn btn--primary" type="button" hidden>
       <span aria-hidden="true">+</span> Add a postcard
     </button>
 
     <div class="toolbar__spacer"></div>
 
     <div class="toolbar__menu">
-      <button id="export-btn" class="btn btn--quiet" type="button" title="Download your uploaded postcards as a JSON file">Export</button>
-      <button id="import-btn" class="btn btn--quiet" type="button" title="Restore postcards from an exported JSON file">Import</button>
-      <input id="import-file" type="file" accept="application/json,.json" hidden>
+      <button id="admin-btn" class="btn btn--quiet" type="button" aria-pressed="false"
+              aria-controls="admin-tools" title="Show the curator's tools">Admin</button>
       <button id="lights-btn" class="btn btn--quiet" type="button" aria-pressed="false" title="Dim the gallery lights">Lights</button>
+    </div>
+  </div>
+
+  <div id="admin-tools" class="admin" hidden>
+    <div class="admin__inner">
+      <p class="admin__lead">
+        <strong>Curator's tools.</strong>
+        Postcards you add are already saved in this browser the moment you add them &mdash; nothing
+        here is needed to keep them. <em>Publish</em> is how you put them on the live site for
+        everyone; <em>Back up</em> and <em>Restore</em> carry them to another browser or machine.
+      </p>
+      <p class="admin__row">
+        <button id="publish-btn" class="btn btn--quiet" type="button">Copy for publishing</button>
+        <button id="export-btn" class="btn btn--quiet" type="button">Back up to a file</button>
+        <button id="import-btn" class="btn btn--quiet" type="button">Restore from a file</button>
+        <input id="import-file" type="file" accept="application/json,.json" hidden>
+        <span id="admin-status" class="hint" role="status" aria-live="polite"></span>
+      </p>
     </div>
   </div>
 
@@ -80,15 +97,16 @@
 
   <div id="empty" class="empty" hidden>
     <h2>The walls are bare</h2>
-    <p>Hang your first postcard &mdash; you can add the front and the back.</p>
-    <button class="btn btn--primary" type="button" data-add>Add a postcard</button>
+    <p id="empty-line">Nothing has been hung here yet.</p>
+    <button class="btn btn--primary" type="button" data-add hidden>Add a postcard</button>
   </div>
 </main>
 
 <footer class="colophon">
   <p>
-    Postcards you add are stored in this browser only. Use <strong>Export</strong> to keep a
-    backup, or add cards to <code>data/postcards.json</code> to publish them for everyone.
+    A private collection, catalogued by hand. Postcards added from this browser are saved here
+    automatically and stay on this machine; the published collection lives in
+    <code>data/postcards.json</code>.
   </p>
   <p class="colophon__meta"><span id="storage-meter"></span></p>
 </footer>

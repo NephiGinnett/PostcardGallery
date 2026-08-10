@@ -6,6 +6,7 @@
 
   var Store = global.PostcardStore;
   var LIGHTS_KEY = 'postcardgallery:lights';
+  var ADMIN_KEY = 'postcardgallery:admin';
 
   /* Touch screens cannot hover, so they get an explicit flip button instead. */
   var canHover = !global.matchMedia || global.matchMedia('(hover: hover)').matches;
@@ -29,6 +30,10 @@
     exportBtn: document.getElementById('export-btn'),
     importBtn: document.getElementById('import-btn'),
     importFile: document.getElementById('import-file'),
+    adminBtn: document.getElementById('admin-btn'),
+    adminTools: document.getElementById('admin-tools'),
+    adminStatus: document.getElementById('admin-status'),
+    publishBtn: document.getElementById('publish-btn'),
     lightsBtn: document.getElementById('lights-btn'),
     storageMeter: document.getElementById('storage-meter'),
 
@@ -51,6 +56,7 @@
     query: '',
     tag: '',
     sender: '',
+    admin: false,
     view: 'wall',
     sort: 'added-desc',
     visible: [],       // ids, in the order shown
@@ -302,6 +308,9 @@
     var onMap = state.view === 'map';
 
     el.empty.hidden = total > 0;
+    document.getElementById('empty-line').textContent = state.admin
+      ? 'Hang your first postcard — you can add the front and the back.'
+      : 'Nothing has been hung here yet.';
     el.gallery.hidden = onMap || list.length === 0;
     el.mapView.hidden = !onMap || total === 0;
 
@@ -492,7 +501,7 @@
       ? 'No back image'
       : state.viewerFace === 'front' ? 'Show the back' : 'Show the front';
 
-    el.viewerDelete.hidden = card.origin !== 'local';
+    el.viewerDelete.hidden = card.origin !== 'local' || !state.admin;
     el.viewerDelete.dataset.id = card.id;
   }
 
@@ -765,6 +774,85 @@
     el.importFile.value = '';
   });
 
+  /* ── Curator's tools ───────────────────────────────────────────────── */
+
+  /**
+   * Admin mode only decides which controls are on screen. It is not a lock,
+   * and it does not need to be: this is a static site, so nothing a visitor
+   * does in their own browser can reach the published collection. Hiding the
+   * tools keeps the gallery looking like a gallery rather than a submission
+   * form.
+   */
+  function applyAdmin(on) {
+    state.admin = Boolean(on);
+
+    el.adminBtn.setAttribute('aria-pressed', String(state.admin));
+    el.adminTools.hidden = !state.admin;
+    el.addBtn.hidden = !state.admin;
+    el.adminStatus.textContent = '';
+
+    document.querySelectorAll('[data-add]').forEach(function (button) {
+      button.hidden = !state.admin;
+    });
+
+    try { global.localStorage.setItem(ADMIN_KEY, state.admin ? 'on' : 'off'); } catch (err) { /* fine */ }
+
+    if (el.viewer.open) showViewer();
+    render();
+  }
+
+  el.adminBtn.addEventListener('click', function () { applyAdmin(!state.admin); });
+
+  function adminSay(message) {
+    el.adminStatus.textContent = message || '';
+  }
+
+  /* The entries, ready to paste into data/postcards.json — the way a card
+     stops living in one browser and becomes part of the published site. */
+  el.publishBtn.addEventListener('click', function () {
+    var cards = Store.localPostcards();
+    if (!cards.length) {
+      adminSay('Nothing added in this browser yet.');
+      return;
+    }
+
+    var entries = cards.map(function (card) {
+      var entry = {
+        id: card.id,
+        title: card.title,
+        place: card.place,
+        date: card.date,
+        from: card.from,
+        to: card.to,
+        note: card.note,
+        tags: card.tags,
+        added: card.added,
+        front: card.front
+      };
+      if (card.lat !== null && card.lon !== null) {
+        entry.lat = card.lat;
+        entry.lon = card.lon;
+      }
+      if (card.back) entry.back = card.back;
+      return entry;
+    });
+
+    var text = JSON.stringify(entries, null, 2).replace(/^\[\n|\n\]$/g, '').replace(/^ {2}/gm, '    ');
+
+    function done() {
+      adminSay(cards.length + (cards.length === 1 ? ' entry' : ' entries') +
+               ' copied — paste into the "postcards" list in data/postcards.json, then commit.');
+    }
+
+    if (global.navigator.clipboard && global.navigator.clipboard.writeText) {
+      global.navigator.clipboard.writeText(text).then(done, function () {
+        adminSay('Could not reach the clipboard. Use "Back up to a file" instead.');
+      });
+    } else {
+      adminSay('Could not reach the clipboard. Use "Back up to a file" instead.');
+    }
+  });
+
   /* ── Gallery lights ────────────────────────────────────────────────── */
 
   function applyLights(mode) {
@@ -802,10 +890,17 @@
   /* ── Boot ──────────────────────────────────────────────────────────── */
 
   var saved = 'bright';
-  try { saved = global.localStorage.getItem(LIGHTS_KEY) || 'bright'; } catch (err) { /* fine */ }
-  applyLights(saved);
+  var admin = 'off';
+  try {
+    saved = global.localStorage.getItem(LIGHTS_KEY) || 'bright';
+    admin = global.localStorage.getItem(ADMIN_KEY) || 'off';
+  } catch (err) { /* fine */ }
 
-  render();
+  // ?admin gets the tools back if the flag was ever lost.
+  if (/[?&#]admin\b/.test(global.location.search + global.location.hash)) admin = 'on';
+
+  applyLights(saved);
+  applyAdmin(admin === 'on');
 
   Store.loadCollection().then(function (cards) {
     state.collection = cards;

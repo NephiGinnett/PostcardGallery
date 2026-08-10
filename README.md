@@ -33,7 +33,11 @@ There are two ways, and they do different things.
 
 ### 1. From the site itself (private to you)
 
-Click **Add a postcard**, then choose a **front** image and a **back** image, fill in the title,
+Press **Admin** in the top-right corner first — the authoring tools are hidden by default, so
+visitors see a gallery rather than a submission form. The setting is remembered; `?admin` in the
+URL brings it back if you ever lose it.
+
+Then click **Add a postcard**, and choose a **front** image and a **back** image, fill in the title,
 place, date, who it's from, and the message. Cards added this way are saved in *your browser's*
 storage — nobody else sees them, and they don't leave your machine. Large photos are automatically
 scaled down to fit.
@@ -49,8 +53,26 @@ scaled down to fit.
 Rotating resets the crop, since the frame has changed shape. Nothing is written until you press
 **Use this crop**, and the original file on disk is never touched.
 
-Use **Export** to download those cards as a JSON backup, and **Import** to restore them (on a new
-laptop, in another browser, or after clearing site data).
+**Cards are saved the instant you add them.** You never have to press anything to keep them — they
+are written to this browser's storage immediately and are still there after a reload or a restart.
+The three buttons under **Admin** are for the things that storage cannot do on its own:
+
+| Button | What it's for |
+| --- | --- |
+| **Copy for publishing** | Copies your cards as `postcards.json` entries. Paste them into the `postcards` list in `data/postcards.json`, commit, and they're live for everyone — the only way a card leaves your machine. |
+| **Back up to a file** | Writes a JSON file to your downloads. Insurance against clearing site data, which would otherwise take the collection with it. |
+| **Restore from a file** | Reads that file back. Use it on a new laptop, in a different browser, or after a wipe. |
+
+Nothing needs to be exported and re-imported in the ordinary course of things. Back up when you'd
+be sad to lose the work; publish when you want the world to see it.
+
+### Can visitors add postcards?
+
+No. This is a static site with no server, so a visitor pressing **Add a postcard** would only ever
+write to *their own* browser — it cannot reach your published collection or anyone else's view of
+it. Hiding the tools behind **Admin** is about keeping the gallery looking like a gallery; it is
+not a lock, and does not need to be. The only way a card becomes public is you committing it to
+`data/postcards.json`.
 
 ### 2. Committed to the repo (visible to everyone)
 

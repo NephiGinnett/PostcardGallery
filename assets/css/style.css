@@ -246,6 +246,37 @@ textarea { resize: vertical; }
 
 .tagbar--senders { padding-top: 0; }
 
+/* Curator's tools — a drawer under the toolbar, off by default. */
+.admin {
+  border-top: 1px solid var(--hairline);
+  background: color-mix(in srgb, var(--brass-tint) 55%, var(--wall));
+}
+.admin__inner {
+  width: var(--page);
+  margin-inline: auto;
+  padding: 1rem 0 1.1rem;
+}
+.admin__lead {
+  margin: 0 0 .8rem;
+  max-width: 72ch;
+  font-size: .84rem;
+  color: var(--ink-soft);
+}
+.admin__lead strong {
+  color: var(--ink);
+  letter-spacing: .02em;
+}
+.admin__lead em { font-style: normal; color: var(--ink); font-weight: 600; }
+.admin__row {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+.admin__row .btn { background: var(--mat); }
+.admin__row .hint { flex: 1 1 14rem; }
+
 /* Wall / Map switch */
 .segmented {
   display: inline-flex;
