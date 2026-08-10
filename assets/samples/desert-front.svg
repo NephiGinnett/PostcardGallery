@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 600" role="img" aria-label="Illustrated postcard of red desert mesas under a wide sky">
+  <defs>
+    <linearGradient id="dsky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f6d9a8"/>
+      <stop offset="100%" stop-color="#f7ece0"/>
+    </linearGradient>
+  </defs>
+  <rect width="900" height="600" fill="url(#dsky)"/>
+  <circle cx="720" cy="140" r="54" fill="#f8b96b" opacity=".9"/>
+  <path d="M0 430 L0 330 L120 330 L120 300 L280 300 L280 430 Z" fill="#c98159"/>
+  <path d="M330 430 L330 268 L470 268 L470 240 L560 240 L560 430 Z" fill="#b96f4c"/>
+  <path d="M620 430 L620 322 L760 322 L900 300 L900 430 Z" fill="#cf8b60"/>
+  <rect y="424" width="900" height="176" fill="#e8c79a"/>
+  <path d="M0 470 q200 -30 440 -6 t460 -16 L900 600 L0 600 Z" fill="#dcb384"/>
+  <g fill="#5f7c4f">
+    <rect x="150" y="440" width="26" height="120" rx="13"/>
+    <rect x="104" y="480" width="60" height="22" rx="11"/>
+    <rect x="104" y="480" width="22" height="70" rx="11"/>
+    <rect x="164" y="464" width="60" height="22" rx="11"/>
+    <rect x="202" y="464" width="22" height="86" rx="11"/>
+  </g>
+  <g fill="#7f6247" opacity=".7">
+    <ellipse cx="600" cy="556" rx="52" ry="9"/>
+    <ellipse cx="760" cy="524" rx="34" ry="7"/>
+  </g>
+  <g stroke="#8a6a4d" stroke-width="4" fill="none" opacity=".55">
+    <path d="M470 520 q40 -18 80 0"/>
+    <path d="M300 546 q60 -20 120 2"/>
+  </g>
+  <rect x="18" y="18" width="864" height="564" fill="none" stroke="#fffaf2" stroke-width="10" opacity=".9"/>
+</svg>

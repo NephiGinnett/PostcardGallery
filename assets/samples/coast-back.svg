@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 600" role="img" aria-label="The back of a postcard with a handwritten note, a stamp and a postmark">
+  <rect width="900" height="600" fill="#fbf6ea"/>
+  <rect width="900" height="600" fill="none" stroke="#e0d5bd" stroke-width="6"/>
+  <line x1="450" y1="60" x2="450" y2="540" stroke="#d8cbb0" stroke-width="3"/>
+
+  <!-- stamp -->
+  <g transform="translate(690 60)">
+    <rect width="150" height="110" fill="#fdfaf2" stroke="#c9b993" stroke-width="3" stroke-dasharray="7 5"/>
+    <rect x="14" y="14" width="122" height="82" fill="#dfe9e2"/>
+    <path d="M14 96 L58 46 L92 78 L118 56 L136 74 L136 96 Z" fill="#8fae9c"/>
+    <circle cx="46" cy="38" r="11" fill="#f0c98a"/>
+  </g>
+  <g stroke="#bba98a" stroke-width="3" fill="none" opacity=".85">
+    <circle cx="620" cy="128" r="58"/>
+    <circle cx="620" cy="128" r="47"/>
+  </g>
+  <text x="620" y="120" font-family="Georgia, serif" font-size="19" fill="#a3906f" text-anchor="middle">CANNON BCH</text>
+  <text x="620" y="146" font-family="Georgia, serif" font-size="17" fill="#a3906f" text-anchor="middle">JUL 1998</text>
+
+  <!-- address lines -->
+  <g stroke="#d8cbb0" stroke-width="3">
+    <line x1="510" y1="330" x2="840" y2="330"/>
+    <line x1="510" y1="390" x2="840" y2="390"/>
+    <line x1="510" y1="450" x2="840" y2="450"/>
+  </g>
+
+  <!-- handwriting -->
+  <g stroke="#5f6b7a" stroke-width="4" fill="none" stroke-linecap="round" opacity=".8">
+    <path d="M70 110 q30 -22 54 2 t56 -4 t50 8 t70 -6"/>
+    <path d="M70 170 q40 -20 76 4 t70 -8 t92 6"/>
+    <path d="M70 230 q34 -18 62 2 t58 -6 t78 8 t68 -8"/>
+    <path d="M70 290 q46 -22 84 2 t74 -6"/>
+    <path d="M70 350 q30 -20 58 0 t62 -4 t90 8"/>
+    <path d="M70 410 q40 -18 70 4 t56 -10"/>
+    <path d="M240 480 q26 -26 50 4 t44 -10"/>
+  </g>
+</svg>
